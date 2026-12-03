@@ -217,3 +217,35 @@ export function CtaArt() {
     </svg>
   );
 }
+
+/** Drawings for the "What to know" cards: each keeps moving slowly. */
+export function KnowArt({ kind }: { kind: 'borrow' | 'lend' }) {
+  return (
+    <svg className="know-art" viewBox="0 0 240 240" role="img" aria-hidden>
+      {/* the round: a ring that turns slowly, with its end date riding on it */}
+      <g className="know-spin">
+        <circle cx={120} cy={112} r={92} fill="none" stroke="rgba(241,241,245,0.16)" strokeDasharray="1 6" />
+        <circle cx={120} cy={20} r={4} fill="#09090c" stroke={A} />
+      </g>
+      <circle cx={120} cy={112} r={64} fill="none" stroke="rgba(241,241,245,0.1)" />
+      {kind === 'borrow' ? (
+        <>
+          {/* what you put up stays locked in the Vault; the loan goes out to you */}
+          <Box cx={120} cy={96} a={36} h={40} mark />
+          <Flow d="M146 132 C 164 156, 176 170, 184 178" />
+          <Stack cx={192} cy={206} n={3} r={15} accent />
+          <path d="M110 58 v-8 a10 10 0 0 1 20 0 v8" fill="none" stroke={A} strokeWidth={1.3} className="art-float" />
+        </>
+      ) : (
+        <>
+          {/* your money goes in, and comes back as loans are repaid */}
+          <Stack cx={50} cy={206} n={4} r={15} accent />
+          <Flow d="M64 172 C 78 150, 92 138, 100 130" />
+          <Box cx={128} cy={96} a={36} h={40} mark />
+          <Flow d="M164 120 C 184 142, 192 160, 192 178" />
+          <Coin cx={194} cy={190} r={10} t={3} accent cls="art-float" />
+        </>
+      )}
+    </svg>
+  );
+}

@@ -1,13 +1,10 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { SpaceBg } from './space';
 
 /**
- * The landing hero's picture, in two layers.
- *
- * Behind: a faint grid with small crosshair marks and a few specks drifting.
- *
- * Beside the headline, the product as an abstract drawing: three thin slabs
+ * The landing hero's drawing: the product as an abstract picture: three thin slabs
  * on a dotted floor are three rounds of different lengths. A straight line
  * runs over them, the fixed rate, with a post down to each round's end date.
  * Under it a dashed line keeps moving, the rate everyone else pays. Small
@@ -53,32 +50,33 @@ function hull(pts: [number, number][]): [number, number][] {
   return lo.slice(0, -1).concat(up.slice(0, -1));
 }
 
+/** The hero: the orbiting space behind, the rounds drawing in the middle. */
 export function HeroScene() {
-  const bgRef = useRef<HTMLCanvasElement>(null);
+  return (
+    <>
+      <SpaceBg grid anchor=".hero-pic" />
+      <div className="hero-pic" aria-hidden>
+        <RoundsArt />
+      </div>
+    </>
+  );
+}
+
+function RoundsArt() {
   const objRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const bg = bgRef.current;
     const obj = objRef.current;
-    if (!bg || !obj) return;
-    const bctx = bg.getContext('2d');
+    if (!obj) return;
     const octx = obj.getContext('2d');
-    if (!bctx || !octx) return;
+    if (!octx) return;
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let dpr = 1;
-    let bw = 0;
-    let bh = 0;
     let ow = 0;
     let oh = 0;
-
     const size = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
-      const br = bg.getBoundingClientRect();
-      bw = br.width;
-      bh = br.height;
-      bg.width = Math.round(bw * dpr);
-      bg.height = Math.round(bh * dpr);
       const or = obj.getBoundingClientRect();
       ow = or.width;
       oh = or.height;
@@ -87,19 +85,10 @@ export function HeroScene() {
       if (still) requestAnimationFrame(frame);
     };
 
-    // The pointer over the drawing, in its own pixels; null when away.
     const ptr = { x: 0, y: 0, in: false };
     const look = { x: 0, y: 0 };
     let cursorX = 4.7;
     let cursorA = 0;
-
-    const specks = Array.from({ length: 22 }, (_, i) => ({
-      x: Math.sin(i * 91.7) * 0.5 + 0.5,
-      y: Math.cos(i * 37.3) * 0.5 + 0.5,
-      s: 0.7 + ((i * 13) % 7) / 8,
-      v: 0.003 + ((i * 7) % 5) * 0.0012,
-      p: i * 1.7,
-    }));
 
     const onMove = (e: PointerEvent) => {
       const r = obj.getBoundingClientRect();
@@ -111,7 +100,6 @@ export function HeroScene() {
     };
     window.addEventListener('pointermove', onMove, { passive: true });
     const ro = new ResizeObserver(size);
-    ro.observe(bg);
     ro.observe(obj);
 
     let visible = true;
@@ -126,53 +114,13 @@ export function HeroScene() {
       visible = en.isIntersecting;
       if (visible) start();
     });
-    io.observe(bg);
-
-    const drawBg = (t: number) => {
-      const c = bctx;
-      c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      c.clearRect(0, 0, bw, bh);
-      const step = 72;
-      const ox = (bw / 2) % step;
-      c.strokeStyle = 'rgba(241,241,245,0.03)';
-      c.lineWidth = 1;
-      c.beginPath();
-      for (let x = ox; x < bw; x += step) {
-        c.moveTo(Math.round(x) + 0.5, 0);
-        c.lineTo(Math.round(x) + 0.5, bh);
-      }
-      for (let y = 24; y < bh; y += step) {
-        c.moveTo(0, Math.round(y) + 0.5);
-        c.lineTo(bw, Math.round(y) + 0.5);
-      }
-      c.stroke();
-      c.strokeStyle = 'rgba(241,241,245,0.16)';
-      c.beginPath();
-      let i = 0;
-      for (let x = ox; x < bw; x += step) {
-        for (let y = 24; y < bh; y += step) {
-          i++;
-          if ((i * 7919) % 11 !== 0) continue;
-          c.moveTo(x - 4, y + 0.5);
-          c.lineTo(x + 5, y + 0.5);
-          c.moveTo(x + 0.5, y - 4);
-          c.lineTo(x + 0.5, y + 5);
-        }
-      }
-      c.stroke();
-      for (const s of specks) {
-        const x = ((s.x + t * s.v * 0.02) % 1) * bw;
-        const y = s.y * bh + Math.sin(t * 0.0003 + s.p) * 16;
-        c.fillStyle = `rgba(241,241,245,${0.12 + 0.08 * Math.sin(t * 0.0006 + s.p)})`;
-        c.fillRect(x, y, s.s, s.s);
-      }
-    };
+    io.observe(obj);
 
     const drawObj = (t: number) => {
       const c = octx;
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, ow, oh);
-      const S = ow / 11;
+      const S = ow / 13.2;
       const cx = ow / 2;
       const cy = oh / 2 + S * 0.55;
 
@@ -348,7 +296,6 @@ export function HeroScene() {
     };
 
     function frame(t: number) {
-      drawBg(t);
       drawObj(t);
       if (!still && visible) raf = requestAnimationFrame(frame);
       else running = false;
@@ -365,12 +312,5 @@ export function HeroScene() {
     };
   }, []);
 
-  return (
-    <>
-      <canvas ref={bgRef} className="hero-bg" aria-hidden />
-      <div className="hero-pic" aria-hidden>
-        <canvas ref={objRef} className="hero-obj" />
-      </div>
-    </>
-  );
+  return <canvas ref={objRef} className="hero-obj" />;
 }
