@@ -6,17 +6,26 @@ import { deposit } from '@/lib/sim/engine.ts';
 import { LOAN_ASSETS, YOU, earnedBy, lendChoices, paidByIfAskedNow, walletOf } from '@/lib/views';
 import { day, dollarsShort, inDays, money, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
+import { Glyph } from './glyph';
 import { AmountField, Coin, Confirm, Hint, Line, trim, unit } from './ui';
 
 const START_AMOUNT: Record<AssetId, number> = { USDC: 1000, SOL: 10, BTC: 0.01, JITOSOL: 5 };
 
-export function Lend({ onDone }: { onDone: () => void }) {
+/** Where Lend opens: a coin, a length and a Vault, from All Vaults. */
+export interface LendIntent {
+  asset: AssetId;
+  termDays: number;
+  vaultId: string;
+}
+
+export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendIntent }) {
   const { state: s, act } = useStore();
-  const [asset, setAsset] = useState<AssetId>('USDC');
-  const [termDays, setTermDays] = useState(30);
-  const [vaultId, setVaultId] = useState<string | null>(null);
-  const [amountText, setAmountText] = useState(trim(START_AMOUNT.USDC));
+  const [asset, setAsset] = useState<AssetId>(intent?.asset ?? 'USDC');
+  const [termDays, setTermDays] = useState(intent?.termDays ?? 30);
+  const [vaultId, setVaultId] = useState<string | null>(intent?.vaultId ?? null);
+  const [amountText, setAmountText] = useState(trim(Math.min(START_AMOUNT[intent?.asset ?? 'USDC'], walletOf(s, intent?.asset ?? 'USDC'))));
   const [asking, setAsking] = useState(false);
+  const [doneText, setDoneText] = useState('');
   const [showWhere, setShowWhere] = useState(false);
 
   const terms = useMemo(() => lendChoices(s, asset), [s, asset]);
@@ -58,7 +67,7 @@ export function Lend({ onDone }: { onDone: () => void }) {
           <p className="step-label">
             <span className="step-n">1</span>What do you want to lend?
           </p>
-          <div className="tiles">
+          <div className="tiles" data-tour="lend-coin">
             {LOAN_ASSETS.map((a) => (
               <button key={a} type="button" className="tile" aria-pressed={a === asset} onClick={() => pickAsset(a)}>
                 <Coin asset={a} size={28} />
@@ -74,7 +83,7 @@ export function Lend({ onDone }: { onDone: () => void }) {
             <span className="step-n">2</span>For how long?
             <Hint>Each Vault lends in rounds of 7, 30 or 60 days. Every loan in a round ends on the same date.</Hint>
           </p>
-          <div className="terms">
+          <div className="terms" data-tour="lend-term">
             {terms.map((t) => {
               const best = t.options.find((o) => o.open) ?? t.options[0];
               return (
@@ -126,7 +135,7 @@ export function Lend({ onDone }: { onDone: () => void }) {
           )}
         </div>
 
-        <div className="step">
+        <div className="step" data-tour="lend-amount">
           <p className="step-label">
             <span className="step-n">3</span>How much?
           </p>
@@ -142,7 +151,7 @@ export function Lend({ onDone }: { onDone: () => void }) {
         </div>
       </div>
 
-      <aside className="summary" aria-label="What you get">
+      <aside className="summary" aria-label="What you get" data-tour="lend-summary">
         <p className="summary-kicker">You lend</p>
         <p className="summary-big">{money(amount, asset)}</p>
         {choice && amount <= 0 && <p className="muted small">Pick how much to see what it earns, and when you can have it back.</p>}
@@ -172,7 +181,7 @@ export function Lend({ onDone }: { onDone: () => void }) {
           </>
         )}
         {problem && amount > 0 && <p className="summary-problem">{problem}</p>}
-        <button type="button" className="btn btn-primary btn-block" disabled={!!problem} onClick={() => setAsking(true)}>
+        <button type="button" className="btn btn-primary btn-block" data-tour="lend-go" disabled={!!problem} onClick={() => setAsking(true)}>
           {problem && amount <= 0 ? 'Enter an amount' : `Lend ${money(amount, asset)}`}
         </button>
       </aside>
@@ -188,30 +197,30 @@ export function Lend({ onDone }: { onDone: () => void }) {
             'Enter an amount'
           )}
         </span>
-        <button type="button" className="btn btn-primary" disabled={!!problem} onClick={() => setAsking(true)}>
+        <button type="button" className="btn btn-primary" data-tour="lend-go" disabled={!!problem} onClick={() => setAsking(true)}>
           Lend
         </button>
       </div>
 
       {asking && choice && (
         <Confirm
-          title={`Lend ${money(amount, asset)}?`}
-          confirm="Confirm"
+          art="lend"
+          title="Lend"
+          big={money(amount, asset)}
+          confirm={`Lend ${money(amount, asset)}`}
           onClose={() => setAsking(false)}
           onConfirm={() => {
-            setAsking(false);
-            const ok = act((st) => deposit(st, choice.vault.id, YOU, amount), {
-              text: `Done. ${money(amount, asset)} is in ${choice.vault.name}, earning about ${pct(choice.apr)} a year.`,
-              action: { label: 'See it', run: onDone },
-            });
-            if (ok) setAmountText('');
+            // What the done view says, as it was when you confirmed.
+            setDoneText(`${money(amount, asset)} is earning about ${pct(choice.apr)} a year in ${choice.vault.name}.`);
+            return act((st) => deposit(st, choice.vault.id, YOU, amount));
           }}
+          done={{ title: 'Lent', text: doneText }}
+          doneAction={{ label: 'See it in Dashboard', run: onDone }}
         >
-          <Line label="Into" value={choice.vault.name} />
-          <Line label="Rate" value={`about ${pct(choice.apr)} a year`} />
-          <Line label={`By ${weekday(choice.ends)} (${inDays(choice.ends, s.now)})`} value={`about +${money(earned, asset)}`} />
-          <Line label="Taking it out" value={`ask any time, paid by ${day(payBy)}`} />
-          <p className="dialog-note">Your money is lent to borrowers. It stays in the Vault until you ask for it back.</p>
+          <Line label={<><Glyph name="vault" size={15} /> Into</>} value={choice.vault.name} />
+          <Line label={<><Glyph name="percent" size={15} /> Rate</>} value={`about ${pct(choice.apr)} a year`} tone="pos" />
+          <Line label={<><Glyph name="trending-up" size={15} /> By {day(choice.ends)}</>} value={`about +${money(earned, asset)}`} />
+          <Line label={<><Glyph name="lock-open" size={15} /> Take it out</>} value={`any time, paid by ${day(payBy)}`} />
         </Confirm>
       )}
     </section>

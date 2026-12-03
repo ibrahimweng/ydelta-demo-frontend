@@ -25,6 +25,7 @@ export const NAMES: Record<string, string> = {
   sade: '8Lr3…yN9h',
   keeper: 'Kp6S…e1Wc',
   you: 'You',
+  gus: 'Gu7s…b0rW',
 };
 setNames(NAMES);
 
@@ -650,6 +651,10 @@ export function initialState(): State {
       keeper: { USDC: 250_000 },
       // The visitor's test wallet: a clean start, nothing lent or borrowed yet.
       you: { USDC: 10_000, SOL: 40, BTC: 0.05, JITOSOL: 20 },
+      // Sample people who lend into and borrow from the Vaults you create.
+      lena: { USDC: 2_000_000, SOL: 20_000, BTC: 40 },
+      sade: { USDC: 1_500_000, SOL: 12_000, BTC: 25 },
+      gus: { USDC: 5_000_000, SOL: 60_000, BTC: 120, JITOSOL: 40_000 },
     },
     p0Accounts: {
       mira: { bankId: 'usdc-native', debt: 50_000, collateral: { SOL: 600 } },

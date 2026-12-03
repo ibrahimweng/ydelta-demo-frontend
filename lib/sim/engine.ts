@@ -584,6 +584,99 @@ export function take(s0: State, market: MarketId, who: string, amount: number, l
   return ok(s);
 }
 
+/** Borrows from one Vault only: how the demo's sample borrower takes a quote from a Vault you made. */
+export function takeFrom(s0: State, vaultId: string, market: MarketId, who: string, amount: number, collateral: number): Result {
+  const s = clone(s0);
+  const v = vaultById(s, vaultId);
+  const asset = assetOf(s, v);
+  if (asset === market) return fail('The collateral must be a different asset from the one lent.');
+  if (balance(s, who, market) < collateral - 1e-9) return fail('The borrower does not hold that much collateral.');
+  const plan = planTake({ ...s, vaults: [v] }, market, who, amount, 0.6, collateral, { asset, due: v.maturity });
+  if (!(plan.filled > 0)) return fail(plan.skips[0] ? `${plan.skips[0].reason}.` : 'No loan fits this Vault right now.');
+  const locked = collateral * (plan.filled / amount);
+  credit(s, who, market, -locked);
+  credit(s, who, asset, plan.filled - plan.fee);
+  openFills(s, plan, market, who, collateral, amount);
+  return ok(s);
+}
+
+/** What a new Vault is made of. */
+export interface NewVault {
+  kind: 'pool' | 'private';
+  bankId: string;
+  termDays: number;
+  idleVenue: 'p0' | 'cash';
+  curve: VaultSettings['curve'];
+  markets: VaultSettings['markets'];
+}
+
+/**
+ * A new Credit Vault, run by `who`. A Private Vault is theirs alone; a Pool
+ * Vault takes deposits from anyone and pays its curator a share of interest.
+ * Its first term starts now and ends at noon UTC on the day the term length
+ * runs out, like every other Vault's.
+ */
+export function createVault(s0: State, who: string, x: NewVault): Result {
+  const s = clone(s0);
+  const bank = bankById(s, x.bankId);
+  if (!bank) return fail('Pick where waiting money earns.');
+  if (![7, 30, 60].includes(x.termDays)) return fail('Terms run 7, 30, or 60 days.');
+  if (!Object.values(x.markets).some(Boolean)) return fail('Pick at least one thing borrowers can put up.');
+  for (const [m, t] of Object.entries(x.markets)) {
+    if (!t) continue;
+    if (m === bank.asset) return fail('A Vault cannot lend against the coin it lends.');
+    if (t.liqLtv < t.maxLtv + 0.02 - 1e-9) return fail('The sale limit must be at least 2 points above the lending limit.');
+    if (t.liqLtv * (1 + s.fees.keeperFee + s.fees.resolutionFee) >= 1) return fail('The sale limit is too high to leave room for the fees.');
+  }
+  for (let i = 1; i < x.curve.length; i++) if (x.curve[i].spread < x.curve[i - 1].spread) return fail('The margin never falls as more is lent.');
+  const end = new Date(s.now + x.termDays * DAY);
+  const maturity = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate(), 12);
+  const mine = s.vaults.filter((v) => v.curator === who).length + 1;
+  s.seq += 1;
+  const v: Vault = {
+    id: `${who}-vault-${s.seq}`,
+    bankId: bank.id,
+    name: `${x.kind === 'private' ? 'My' : 'My Pool'} ${UNIT[bank.asset]} Vault${mine > 1 ? ` ${mine}` : ''}`,
+    kind: x.kind,
+    curator: who,
+    curatorFee: x.kind === 'pool' ? 0.1 : 0,
+    termDays: x.termDays,
+    renewalCap: 2,
+    access: x.kind === 'pool' ? 'open' : 'allowlist',
+    idleVenue: x.idleVenue,
+    termIndex: 1,
+    termStart: s.now,
+    maturity,
+    settings: { curve: x.curve, markets: x.markets, depositCap: inAsset(s, bank.asset, 10_000_000) },
+    pending: null,
+    idleP0: 0,
+    held: 0,
+    lent: 0,
+    shares: 0,
+    seats: {},
+    queue: [],
+    termYield: 0,
+    curatorFeeAccrued: 0,
+    insurancePaidIn: 0,
+    insuranceDrawn: 0,
+    lendingPaused: false,
+    liftAt: null,
+    cutoff: null,
+    lastDueShare: null,
+    lossToPrincipal: 0,
+  };
+  s.vaults.push(v);
+  log(
+    s,
+    ['curator', 'private', 'lender'],
+    `${nameOf(who)} created ${v.name}`,
+    x.kind === 'pool' ? 'A Pool Vault: anyone can lend into it, and its curator earns a share of the interest.' : 'A Private Vault: only its owner lends from it.',
+    'ok',
+    { vaultId: v.id, wallets: [who], note: `Created ${v.name}, lending ${UNIT[bank.asset]} for ${x.termDays}-day rounds.` },
+  );
+  return ok(s);
+}
+
 export function convert(s0: State, market: MarketId, who: string, debt: number, limit: number, collateral: number, due?: number): Result {
   const s = clone(s0);
   const account = s.p0Accounts[who];

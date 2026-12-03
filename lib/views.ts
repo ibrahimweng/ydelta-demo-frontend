@@ -25,6 +25,9 @@ import {
   vaultById,
 } from './sim/engine.ts';
 import { DAY, YEAR } from './sim/rates.ts';
+import { borrowerQuote, lenderQuote, lentShare, openLoans } from './sim/engine.ts';
+import type { CurvePoint, MarketTerms } from './sim/types.ts';
+
 
 export const YOU = 'you';
 
@@ -274,3 +277,80 @@ export function nextDate(s: State): number | null {
 }
 
 export { cutoffAt, DAY };
+
+// ─── Pro ────────────────────────────────────────────────────────────────
+
+
+export interface VaultRow {
+  vault: Vault;
+  asset: AssetId;
+  venue: string;
+  /** What a lender earns now, all in. */
+  apr: number;
+  /** What the next borrower pays. */
+  borrowRate: number;
+  lent: number;
+  deposits: number;
+  open: boolean;
+  mine: boolean;
+}
+
+export function allVaults(s: State): VaultRow[] {
+  return s.vaults
+    .map((v) => ({
+      vault: v,
+      asset: assetOf(s, v),
+      venue: v.idleVenue === 'cash' ? 'Parked' : bankOf(s, v).venue,
+      apr: blendedApr(s, v),
+      borrowRate: borrowerQuote(s, v),
+      lent: lentShare(s, v),
+      deposits: principalOf(v),
+      open: v.kind === 'pool' && v.access === 'open',
+      mine: v.curator === YOU,
+    }))
+    .sort((a, b) => LOAN_ASSETS.indexOf(a.asset) - LOAN_ASSETS.indexOf(b.asset) || a.vault.termDays - b.vault.termDays || b.deposits - a.deposits);
+}
+
+export interface MyVault {
+  vault: Vault;
+  asset: AssetId;
+  deposits: number;
+  mineIn: number;
+  lent: number;
+  lenderRate: number;
+  borrowRate: number;
+  loans: number;
+  feeToCollect: number;
+  lenders: number;
+}
+
+export function myVaults(s: State): MyVault[] {
+  return s.vaults
+    .filter((v) => v.curator === YOU)
+    .map((v) => ({
+      vault: v,
+      asset: assetOf(s, v),
+      deposits: principalOf(v),
+      mineIn: positionValue(s, v, YOU),
+      lent: lentShare(s, v),
+      lenderRate: lenderQuote(s, v),
+      borrowRate: borrowerQuote(s, v),
+      loans: openLoans(s, v.id).length,
+      feeToCollect: v.curatorFeeAccrued,
+      lenders: Object.values(v.seats).filter((x) => x.shares > 1e-9).length,
+    }));
+}
+
+/** The three ways to price a new Vault, from careful to bold. Margins in points over the Project 0 rate. */
+export const PRICING: { id: 'low' | 'mid' | 'high'; label: string; hint: string; curve: CurvePoint[] }[] = [
+  { id: 'low', label: 'Low margin', hint: 'Cheaper for borrowers, so it lends out faster.', curve: [ { share: 0, spread: 0.003 }, { share: 0.8, spread: 0.008 }, { share: 1, spread: 0.015 } ] },
+  { id: 'mid', label: 'Middle', hint: 'A balance of speed and rate.', curve: [ { share: 0, spread: 0.006 }, { share: 0.8, spread: 0.015 }, { share: 1, spread: 0.03 } ] },
+  { id: 'high', label: 'High margin', hint: 'You earn more on each loan, but it may lend out slower.', curve: [ { share: 0, spread: 0.012 }, { share: 0.8, spread: 0.025 }, { share: 1, spread: 0.045 } ] },
+];
+
+/** How much of what is put up a Vault lends, and when it is sold. */
+export const LIMITS: { id: 'careful' | 'standard' | 'bold'; label: string; terms: MarketTerms }[] = [
+  { id: 'careful', label: 'Careful · 50%', terms: { maxLtv: 0.5, liqLtv: 0.62, exposureCap: 1 } },
+  { id: 'standard', label: 'Standard · 65%', terms: { maxLtv: 0.65, liqLtv: 0.77, exposureCap: 1 } },
+  { id: 'bold', label: 'Bold · 75%', terms: { maxLtv: 0.75, liqLtv: 0.85, exposureCap: 1 } },
+];

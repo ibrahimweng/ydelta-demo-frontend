@@ -199,6 +199,8 @@ export interface State {
   lastReading: number;
   events: SimEvent[];
   seq: number;
+  /** What you have earned running keeper jobs yourself, in dollars. Only the test app sets it. */
+  youKeeper?: number;
 }
 
 export interface Fill {

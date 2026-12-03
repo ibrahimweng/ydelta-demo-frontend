@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AssetId } from '@/lib/sim/types.ts';
 import { UNIT } from '@/lib/sim/engine.ts';
 import { useStore } from './store';
+import { Art, type ArtKind } from './art';
+import { Glyph } from './glyph';
 
 const COIN: Record<AssetId, { mark: string; bg: string; fg: string }> = {
   USDC: { mark: '$', bg: '#2775ca', fg: '#fff' },
@@ -117,40 +119,114 @@ export function Line({ label, value, strong, tone }: { label: React.ReactNode; v
   );
 }
 
-/** The one popup: asks before anything is sent. */
+/** The one popup: shows what is about to happen, asks, and then says it is done. */
 export function Confirm({
   title,
   children,
   confirm,
   onConfirm,
   onClose,
+  art,
+  big,
+  done,
+  doneAction,
 }: {
   title: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   confirm: string;
-  onConfirm: () => void;
+  /** Does it. Returns whether it worked; when it did, the popup turns into its done view. */
+  onConfirm: () => boolean | void;
   onClose: () => void;
+  art?: ArtKind;
+  /** The one figure that matters, shown large under the title. */
+  big?: React.ReactNode;
+  done?: { title: string; text: React.ReactNode };
+  doneAction?: { label: string; run: () => void };
 }) {
   const ok = useRef<HTMLButtonElement>(null);
+  const [phase, setPhase] = useState<'ask' | 'done'>('ask');
   useEffect(() => {
     ok.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, phase]);
+  // The done view goes on its own after a moment.
+  useEffect(() => {
+    if (phase !== 'done') return;
+    const t = window.setTimeout(onClose, 4200);
+    return () => window.clearTimeout(t);
+  }, [phase, onClose]);
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-        <h2 id="confirm-title">{title}</h2>
-        <div className="dialog-body">{children}</div>
-        <div className="dialog-actions">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Cancel
-          </button>
-          <button ref={ok} type="button" className="btn btn-primary" onClick={onConfirm}>
-            {confirm}
-          </button>
-        </div>
+      <div className={`dialog${phase === 'done' ? ' dialog-done' : ''}`} role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        {art && (
+          <div className="dialog-art">
+            <Art kind={art} />
+            {phase === 'done' && (
+              <span className="dialog-check" aria-hidden>
+                <Glyph name="check" size={22} />
+              </span>
+            )}
+          </div>
+        )}
+        {phase === 'ask' ? (
+          <>
+            <div className="dialog-head">
+              <h2 id="confirm-title">{title}</h2>
+              {big && <p className="dialog-big">{big}</p>}
+            </div>
+            {children && <div className="dialog-body">{children}</div>}
+            <div className="dialog-actions">
+              <button type="button" className="btn btn-ghost" onClick={onClose}>
+                Cancel
+              </button>
+              <button
+                ref={ok}
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  const r = onConfirm();
+                  if (r !== false && done) setPhase('done');
+                  else onClose();
+                }}
+              >
+                {confirm}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="dialog-head">
+              <h2 id="confirm-title">{done!.title}</h2>
+              <p className="dialog-done-text">{done!.text}</p>
+            </div>
+            {art && art !== 'repay' && (
+              <p className="dialog-hint">
+                <Glyph name="clock" size={15} /> Look ahead with the clock in the Dashboard to watch it change.
+              </p>
+            )}
+            <div className="dialog-actions">
+              {doneAction ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    onClose();
+                    doneAction.run();
+                  }}
+                >
+                  {doneAction.label}
+                </button>
+              ) : (
+                <span />
+              )}
+              <button ref={ok} type="button" className="btn btn-primary" onClick={onClose}>
+                Done
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -168,7 +244,7 @@ export function ToastView() {
   return (
     <div className={`toast toast-${toast.tone}`} role="status" key={toast.id}>
       <span className="toast-mark" aria-hidden>
-        {toast.tone === 'ok' ? '✓' : '!'}
+        {toast.tone === 'ok' ? <Glyph name="check" size={14} /> : <Glyph name="info" size={14} />}
       </span>
       <span className="toast-text">{toast.text}</span>
       {toast.action && (

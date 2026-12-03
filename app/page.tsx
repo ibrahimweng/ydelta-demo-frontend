@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Brand } from '@/components/brand';
-import { Example } from '@/components/example';
+import { HeroScene } from '@/components/hero-scene';
+import { ProExplorer } from '@/components/pro-explorer';
 
 export default function Landing() {
   return (
@@ -9,6 +10,7 @@ export default function Landing() {
         <Brand />
         <nav className="l-nav" aria-label="Site">
           <a href="#how">How it works</a>
+          <a href="#pro">Pro</a>
           <a href="#know">What to know</a>
           <Link href="/app" className="btn btn-primary btn-sm">
             Try the app
@@ -22,16 +24,16 @@ export default function Landing() {
           <h1>Borrow and lend at a fixed rate.</h1>
           <p className="hero-sub">You know the rate and the due date before you start. Neither changes.</p>
           <div className="hero-actions">
-            <Link href="/app?tab=lend" className="btn btn-primary btn-lg">
-              Lend
+            <Link href="/app" className="btn btn-primary btn-lg">
+              Try the test app
             </Link>
-            <Link href="/app?tab=borrow" className="btn btn-ghost btn-lg">
-              Borrow
-            </Link>
+            <a href="#how" className="btn btn-ghost btn-lg">
+              How it works
+            </a>
           </div>
-          <p className="muted small">Try it with a test wallet. No sign-up, no real money.</p>
+          <p className="muted small">A test wallet with $10,000 is ready. No sign-up, no real money.</p>
         </div>
-        <Example />
+        <HeroScene />
       </section>
 
       <section className="why" aria-labelledby="why-title">
@@ -59,9 +61,13 @@ export default function Landing() {
       </section>
 
       <section className="how" id="how" aria-labelledby="how-title">
-        <h2 id="how-title" className="section-title">
-          How it works
-        </h2>
+        <div className="section-head">
+          <p className="eyebrow">The basics</p>
+          <h2 id="how-title" className="section-title">
+            How it works
+          </h2>
+          <p className="muted section-sub">Two things most people come for. Both are in Simple mode.</p>
+        </div>
         <div className="how-grid">
           <div className="how-col">
             <h3>Lend</h3>
@@ -92,6 +98,17 @@ export default function Landing() {
             </ol>
           </div>
         </div>
+      </section>
+
+      <section className="pro" id="pro" aria-labelledby="pro-title">
+        <div className="section-head">
+          <p className="eyebrow">Pro</p>
+          <h2 id="pro-title" className="section-title">
+            Run the market, not just use it.
+          </h2>
+          <p className="muted section-sub">Switch to Pro in the app to create Vaults, lend to others, and keep things running.</p>
+        </div>
+        <ProExplorer />
       </section>
 
       <section className="know" id="know" aria-labelledby="know-title">

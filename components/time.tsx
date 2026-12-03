@@ -1,0 +1,228 @@
+'use client';
+
+import { useMemo } from 'react';
+import type { State } from '@/lib/sim/types.ts';
+import { DAY, HOUR } from '@/lib/sim/rates.ts';
+import { YOU, deposits, myLoans, myVaults, walletDollars } from '@/lib/views';
+import { day, weekday } from '@/lib/format';
+import { useStore } from './store';
+import { Glyph } from './glyph';
+import { Roll } from './roll';
+import type { GlyphName } from '@/lib/glyphs';
+
+interface Mark {
+  t: number;
+  label: string;
+  icon: GlyphName;
+}
+
+/** The dates worth stopping at: yours only. */
+function marksOf(s: State): Mark[] {
+  const out: Mark[] = [];
+  for (const l of myLoans(s)) {
+    if (!l.overdue) out.push({ t: l.loan.due, label: 'Loan due', icon: 'calendar-clock' });
+    out.push({ t: l.lastDay, label: 'Last day to repay', icon: 'hourglass' });
+  }
+  for (const d of deposits(s)) {
+    if (d.leavingBy) out.push({ t: d.leavingBy, label: 'Paid out', icon: 'coins' });
+    out.push({ t: d.vault.maturity, label: 'Round ends', icon: 'refresh-cw' });
+  }
+  for (const v of myVaults(s)) out.push({ t: v.vault.maturity, label: 'Your Vault’s round ends', icon: 'vault' });
+  // Two things on the same day share one mark, and say both.
+  const byDay = new Map<number, Mark>();
+  for (const m of out.filter((x) => x.t > s.now)) {
+    const had = byDay.get(m.t);
+    if (!had) byDay.set(m.t, { ...m });
+    else if (!had.label.includes(m.label)) had.label = `${had.label} · ${m.label}`;
+  }
+  return [...byDay.values()].sort((a, b) => a.t - b.t);
+}
+
+/** What happened to you between now and the previewed date. */
+function changes(real: State, ahead: State) {
+  return ahead.events
+    .filter((e) => e.id > real.seq && (e.wallets?.includes(YOU) || ahead.vaults.some((v) => v.curator === YOU && v.id === e.vaultId)))
+    .slice(0, 4);
+}
+
+const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** The figures that move as the clock moves, in dollars. */
+function figures(s: State) {
+  const deps = deposits(s);
+  const loans = myLoans(s);
+  return {
+    lent: deps.reduce((a, d) => a + (d.value + d.ready) * s.prices[d.asset], 0),
+    owe: loans.reduce((a, l) => a + l.owed * s.prices[l.asset], 0),
+    wallet: walletDollars(s),
+    hasLent: deps.length > 0,
+    hasLoan: loans.length > 0,
+  };
+}
+
+/** One live figure, and how far it has moved from today. */
+function Figure({ label, now, then, good }: { label: string; now: number; then: number; good: 'up' | 'down' }) {
+  const d = then - now;
+  const moved = Math.abs(d) >= 0.005;
+  const better = good === 'up' ? d > 0 : d < 0;
+  return (
+    <div className="time-fig">
+      <span className="muted small">{label}</span>
+      <Roll text={usd(then)} className="time-fig-n" />
+      <span className={`time-fig-d small${moved ? (better ? ' up' : ' down') : ''}`}>
+        {moved ? <Roll text={`${d > 0 ? '+' : '−'}${usd(Math.abs(d))}`} /> : 'Same as today'}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The test's own clock. Drag forward and every figure rolls to that day: what
+ * your lending is worth, what you owe, what is in your wallet. Nothing
+ * happens until Go.
+ */
+export function TimeSlider({ compact }: { compact?: boolean }) {
+  const { real, state, previewAt, preview, commit } = useStore();
+  const marks = useMemo(() => marksOf(real), [real]);
+  const today = useMemo(() => figures(real), [real]);
+  const now = real.now;
+  const last = marks.length ? marks[marks.length - 1].t : now;
+  const end = Math.min(now + 120 * DAY, Math.max(now + 14 * DAY, last + 2 * DAY));
+  const at = previewAt ?? now;
+  const pos = (t: number) => ((t - now) / (end - now)) * 100;
+  const ahead = previewAt !== null;
+  const happened = ahead ? changes(real, state) : [];
+  const then = ahead ? figures(state) : today;
+  const daysAhead = Math.round((at - now) / DAY);
+
+  // Marks closer than a finger's width share one dot: it goes to the earlier date and names both.
+  const near = compact ? 7 : 5;
+  const dots: Mark[] = [];
+  for (const m of marks) {
+    const prev = dots[dots.length - 1];
+    if (prev && pos(m.t) - pos(prev.t) < near) {
+      if (!prev.label.includes(m.label)) prev.label = `${prev.label} · ${m.label}`;
+    } else dots.push({ ...m });
+  }
+
+  const step = (n: number) => {
+    const t = Math.min(end, Math.max(now, at + n * DAY));
+    preview(t <= now ? null : t);
+  };
+  const next = dots.find((m) => m.t > at + HOUR);
+  const nextIn = next ? Math.max(1, Math.round((next.t - at) / DAY)) : 0;
+  const nextWhat = next ? next.label.split(' · ')[0] : '';
+
+  return (
+    <section className={`time${compact ? ' time-compact' : ''}${ahead ? ' time-ahead' : ''}`} aria-label="Test clock" data-tour="time-slider">
+      <div className="time-head">
+        <div className="time-step">
+          <button type="button" className="step-btn" aria-label="One day back" disabled={!ahead} onClick={() => step(-1)}>
+            −
+          </button>
+          <div className="time-days">
+            <Roll text={String(daysAhead)} className="time-days-n" />
+          </div>
+          <button type="button" className="step-btn" aria-label="One day ahead" disabled={at >= end} onClick={() => step(1)}>
+            +
+          </button>
+        </div>
+        <div className="time-words">
+          <p className="time-title">{ahead ? weekday(at) : `Today, ${weekday(now)}`}</p>
+          <p className="muted small">{ahead ? `${daysAhead === 1 ? 'Day' : 'Days'} ahead. Nothing has changed yet.` : 'The test has its own clock. Drag to look ahead.'}</p>
+        </div>
+        {ahead && !compact && (
+          <div className="time-actions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => preview(null)}>
+              Back to today
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" data-tour="time-go" onClick={() => commit()}>
+              Go to {day(at)}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="time-figs">
+        {today.hasLent || then.hasLent ? <Figure label="Your lending is worth" now={today.lent} then={then.lent} good="up" /> : null}
+        {today.hasLoan || then.hasLoan ? <Figure label="You owe" now={today.owe} then={then.owe} good="down" /> : null}
+        <Figure label="In your wallet" now={today.wallet} then={then.wallet} good="up" />
+      </div>
+
+      <div className="time-track" style={{ '--at': pos(at), '--day': `${(DAY / (end - now)) * 100}%` } as React.CSSProperties}>
+        <span className="time-ruler" aria-hidden />
+        <input
+          type="range"
+          className="time-range"
+          min={0}
+          max={end - now}
+          step={3 * HOUR}
+          value={at - now}
+          aria-label="Look ahead"
+          aria-valuetext={weekday(at)}
+          onChange={(e) => preview(now + Number(e.target.value))}
+          style={{ '--fill': `${pos(at)}%` } as React.CSSProperties}
+        />
+        <span className="time-bubble" aria-hidden>
+          {ahead ? day(at) : 'Today'}
+        </span>
+        {dots.map((m) => (
+          <button
+            key={m.t}
+            type="button"
+            className={`time-mark${at >= m.t ? ' time-mark-past' : ''}`}
+            style={{ left: `${pos(m.t)}%` }}
+            data-tour="time-mark"
+            onClick={() => preview(m.t)}
+            title={`${m.label}: ${weekday(m.t)}`}
+          >
+            <span className="time-dot" />
+            <span className="time-tip">
+              <Glyph name={m.icon} size={13} /> {m.label} · {day(m.t)}
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="time-scale muted small">
+        <span>Today</span>
+        <span>{day(end)}</span>
+      </div>
+
+      <div className="time-hint">
+        <p className="small">
+          {next ? (
+            <>
+              <span className="muted">
+                {nextIn} more {nextIn === 1 ? 'day' : 'days'}:
+              </span>{' '}
+              <strong>{nextWhat}</strong> <span className="muted">on {day(next.t)}</span>
+            </>
+          ) : (
+            <span className="muted">Nothing else of yours is due in this window.</span>
+          )}
+        </p>
+        {next && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => preview(next.t)}>
+            Jump {nextIn}d
+          </button>
+        )}
+        {ahead && compact && (
+          <button type="button" className="btn btn-primary btn-sm" data-tour="time-go" onClick={() => commit()}>
+            Go to {day(at)}
+          </button>
+        )}
+      </div>
+
+      {ahead && happened.length > 0 && (
+        <ol className="time-changes">
+          {happened.map((e) => (
+            <li key={e.id}>
+              <span className="muted">{day(e.t)}</span>
+              <span>{(e.note ?? e.title).replace(/\bP0\b/g, 'Project 0')}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}

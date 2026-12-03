@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssetId, MarketId } from '@/lib/sim/types.ts';
 import { convert, take } from '@/lib/sim/engine.ts';
 import { ANY_RATE, COLLATERALS, LOAN_ASSETS, YOU, bestMaxLtv, borrowOptions, defaultOption, fixOptions, p0Loan, salePrice, walletOf } from '@/lib/views';
 import { day, inDays, money, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
+import { Glyph } from './glyph';
 import { AmountField, Coin, Confirm, Hint, Line, trim, unit } from './ui';
 
 /** What a new loan starts at: half of what you put up, well inside every Vault's limit. */
@@ -30,6 +31,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
   const [collEdited, setCollEdited] = useState(false);
   const [due, setDue] = useState<number | null>(null);
   const [asking, setAsking] = useState(false);
+  const [doneText, setDoneText] = useState('');
 
   const amount = parseAmount(amountText);
   const price = (a: MarketId) => s.prices[a];
@@ -89,7 +91,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
           <p className="step-label">
             <span className="step-n">1</span>What do you want to borrow?
           </p>
-          <div className="tiles">
+          <div className="tiles" data-tour="borrow-coin">
             {LOAN_ASSETS.map((a) => (
               <button key={a} type="button" className="tile" aria-pressed={a === asset} onClick={() => pickAsset(a)}>
                 <Coin asset={a} size={28} />
@@ -97,10 +99,12 @@ function NewLoan({ onDone }: { onDone: () => void }) {
               </button>
             ))}
           </div>
-          <AmountField id="borrow-amount" label="Amount to borrow" value={amountText} onChange={setAmountText} asset={asset} />
+          <div data-tour="borrow-amount">
+            <AmountField id="borrow-amount" label="Amount to borrow" value={amountText} onChange={setAmountText} asset={asset} />
+          </div>
         </div>
 
-        <div className="step">
+        <div className="step" data-tour="borrow-collateral">
           <p className="step-label">
             <span className="step-n">2</span>What will you put up?
             <Hint>It&apos;s locked until you repay, and keeps earning in Project 0 while it is.</Hint>
@@ -151,7 +155,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
             <Hint>Each date is the end of a Vault&apos;s round. A later date usually costs a little more a year.</Hint>
           </p>
           {options.length ? (
-            <div className="offers" role="radiogroup" aria-label="Due date">
+            <div className="offers" role="radiogroup" aria-label="Due date" data-tour="borrow-dates">
               {options.map((o) => (
                 <button key={o.due} type="button" role="radio" aria-checked={o === option} className="offer" onClick={() => setDue(o.due)}>
                   <span className="offer-date">
@@ -178,7 +182,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
         </div>
       </div>
 
-      <aside className="summary" aria-label="What it costs">
+      <aside className="summary" aria-label="What it costs" data-tour="borrow-summary">
         <p className="summary-kicker">You get</p>
         <p className="summary-big">{option ? money(option.receive, asset) : money(0, asset)}</p>
         {option && (
@@ -194,7 +198,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
           </>
         )}
         {problem && amount > 0 && <p className="summary-problem">{problem}</p>}
-        <button type="button" className="btn btn-primary btn-block" disabled={!!problem} onClick={() => setAsking(true)}>
+        <button type="button" className="btn btn-primary btn-block" data-tour="borrow-go" disabled={!!problem} onClick={() => setAsking(true)}>
           {amount <= 0 ? 'Enter an amount' : `Borrow ${money(amount, asset)}`}
         </button>
       </aside>
@@ -209,68 +213,92 @@ function NewLoan({ onDone }: { onDone: () => void }) {
             problem ?? ''
           )}
         </span>
-        <button type="button" className="btn btn-primary" disabled={!!problem} onClick={() => setAsking(true)}>
+        <button type="button" className="btn btn-primary" data-tour="borrow-go" disabled={!!problem} onClick={() => setAsking(true)}>
           Borrow
         </button>
       </div>
 
       {asking && option && (
         <Confirm
-          title={`Borrow ${money(amount, asset)}?`}
-          confirm="Confirm"
+          art="borrow"
+          title="Borrow"
+          big={money(option.receive, asset)}
+          confirm={`Borrow ${money(amount, asset)}`}
           onClose={() => setAsking(false)}
           onConfirm={() => {
-            setAsking(false);
-            act((st) => take(st, market, YOU, amount, ANY_RATE, collateral, { asset, due: option.due }), {
-              text: `Done. ${money(option.receive, asset)} is in your wallet at ${pct(option.rate)}, fixed until ${day(option.due)}.`,
-              action: { label: 'See it', run: onDone },
-            });
+            setDoneText(`${money(option.receive, asset)} is in your wallet at ${pct(option.rate)}, fixed until ${day(option.due)}.`);
+            return act((st) => take(st, market, YOU, amount, ANY_RATE, collateral, { asset, due: option.due }));
           }}
+          done={{ title: 'Borrowed', text: doneText }}
+          doneAction={{ label: 'See it in Dashboard', run: onDone }}
         >
-          <Line label="You get" value={money(option.receive, asset)} />
-          <Line label="Fixed rate" value={`${pct(option.rate)} a year`} />
-          <Line label={`You repay by ${weekday(option.due)}`} value={money(option.repay, asset)} />
-          <Line label="Locked until then" value={money(collateral, market)} />
-          <p className="dialog-note">
-            Repay by {weekday(option.due)}. After one extra day, what you put up is sold to repay the loan.
-          </p>
+          <Line label={<><Glyph name="percent" size={15} /> Fixed rate</>} value={`${pct(option.rate)} a year`} tone="pos" />
+          <Line label={<><Glyph name="calendar-clock" size={15} /> Repay by {weekday(option.due)}</>} value={money(option.repay, asset)} strong />
+          <Line label={<><Glyph name="lock" size={15} /> Locked until then</>} value={money(collateral, market)} />
+          <p className="dialog-note">One day late, and what you put up is sold to repay it.</p>
         </Confirm>
       )}
     </section>
   );
 }
 
-/** Shown only when you already owe Project 0 at a rate that moves. */
+/**
+ * Shown only when you already owe Project 0 at a rate that moves: a slim prompt
+ * at the top of Borrow. Fixing happens in the popup, so nothing on the page
+ * moves while you choose.
+ */
 function FixRate({ onDone }: { onDone: () => void }) {
   const { state: s, act } = useStore();
-  const loan = p0Loan(s);
-  const options = useMemo(() => fixOptions(s), [s]);
+  const live = p0Loan(s);
+  const liveOptions = useMemo(() => fixOptions(s), [s]);
   const [open, setOpen] = useState(false);
   const [due, setDue] = useState<number | null>(null);
-  const [asking, setAsking] = useState(false);
-  if (!loan || !options.length) return null;
+  const [doneText, setDoneText] = useState('');
+  // Once fixed, the Project 0 loan is gone: the popup keeps what it showed until it closes.
+  const kept = useRef<{ loan: NonNullable<typeof live>; options: typeof liveOptions } | null>(null);
+  if (live && liveOptions.length) kept.current = { loan: live, options: liveOptions };
+  if (!kept.current || (!open && (!live || !liveOptions.length))) return null;
+  const { loan, options } = open && kept.current ? kept.current : { loan: live!, options: liveOptions };
   const pick = options.find((o) => o.due === due) ?? options.find((o) => o.fixedCost < o.variableCost) ?? options[0];
   const saves = pick.variableCost - pick.fixedCost;
 
   return (
-    <section className="fix" aria-labelledby="fix-title">
-      <div className="fix-head">
-        <div>
-          <h2 id="fix-title" className="fix-title">
-            You owe {money(loan.debt, loan.asset)} on Project 0 at {pct(loan.rate)}
-          </h2>
-          <p className="muted">That rate can change every hour. Lock it instead, without paying the loan off first.</p>
-        </div>
-        {!open && (
-          <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
-            Fix my rate
-          </button>
-        )}
+    <>
+      {live && liveOptions.length > 0 && (
+      <div className="fix" role="region" aria-label="Your Project 0 loan" data-tour="fix-prompt">
+        <span className="fix-icon" aria-hidden>
+          <Glyph name="trending-up" size={18} />
+        </span>
+        <p className="fix-text">
+          You owe <strong>{money(loan.debt, loan.asset)}</strong> on Project 0 at <strong>{pct(loan.rate)}</strong>, a rate that changes every hour.
+        </p>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)}>
+          <Glyph name="lock" size={15} /> Fix my rate
+        </button>
       </div>
+      )}
       {open && (
-        <div className="fix-body">
-          <p className="step-label">Fixed until</p>
-          <div className="choices" role="radiogroup" aria-label="Fixed until">
+        <Confirm
+          art="fix"
+          title="Fix your rate"
+          big={
+            <>
+              {pct(loan.rate)} <span className="muted">→</span> <span className="tone-pos">{pct(pick.rate)} fixed</span>
+            </>
+          }
+          confirm={`Fix ${money(loan.debt, loan.asset)} at ${pct(pick.rate)}`}
+          onClose={() => setOpen(false)}
+          onConfirm={() => {
+            setDoneText(`Your ${money(loan.debt, loan.asset)} loan is at ${pct(pick.rate)} until ${day(pick.due)}. It won’t move.`);
+            return act((st) => convert(st, loan.market, YOU, loan.debt, ANY_RATE, loan.collateral, pick.due));
+          }}
+          done={{ title: 'Rate fixed', text: doneText }}
+          doneAction={{ label: 'See it in Dashboard', run: onDone }}
+        >
+          <p className="dialog-label">
+            <Glyph name="calendar-clock" size={15} /> Fixed until
+          </p>
+          <div className="choices choices-tight" role="radiogroup" aria-label="Fixed until">
             {options.map((o) => (
               <button key={o.due} type="button" role="radio" aria-checked={o === pick} className="choice" onClick={() => setDue(o.due)}>
                 <span className="choice-label">{day(o.due)}</span>
@@ -278,42 +306,21 @@ function FixRate({ onDone }: { onDone: () => void }) {
               </button>
             ))}
           </div>
-          <p className="fix-compare">
-            Until {day(pick.due)}, the fixed loan costs <strong>{money(pick.fixedCost, loan.asset)}</strong> in interest and fees. At today&apos;s moving
-            rate the same days cost about <strong>{money(pick.variableCost, loan.asset)}</strong>
-            {saves > 0 ? <span className="tone-pos">, so you save about {money(saves, loan.asset)}</span> : <>, so fixing costs a little more for certainty</>}.
-          </p>
-          <div className="fix-actions">
-            <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>
-              Not now
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => setAsking(true)}>
-              Fix {money(loan.debt, loan.asset)} at {pct(pick.rate)}
-            </button>
+          <div className="compare">
+            <div>
+              <span className="muted small">Fixed, until {day(pick.due)}</span>
+              <strong>{money(pick.fixedCost, loan.asset)}</strong>
+            </div>
+            <div>
+              <span className="muted small">Moving rate, same days</span>
+              <strong>about {money(pick.variableCost, loan.asset)}</strong>
+            </div>
           </div>
-        </div>
-      )}
-      {asking && (
-        <Confirm
-          title={`Fix your rate at ${pct(pick.rate)}?`}
-          confirm="Confirm"
-          onClose={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false);
-            const ok = act((st) => convert(st, loan.market, YOU, loan.debt, ANY_RATE, loan.collateral, pick.due), {
-              text: `Done. Your ${money(loan.debt, loan.asset)} loan is now fixed at ${pct(pick.rate)} until ${day(pick.due)}.`,
-              action: { label: 'See it', run: onDone },
-            });
-            if (ok) setOpen(false);
-          }}
-        >
-          <Line label="Loan" value={money(loan.debt, loan.asset)} />
-          <Line label="New rate" value={`${pct(pick.rate)} fixed`} />
-          <Line label="Repay by" value={weekday(pick.due)} />
-          <Line label="Stays locked" value={money(loan.collateral, loan.market)} />
-          <p className="dialog-note">Your Project 0 loan is paid off and replaced by this one in the same step.</p>
+          <p className="dialog-note">
+            {saves > 0 ? <>You save about {money(saves, loan.asset)}, and the rate can&apos;t rise.</> : <>A little more, for a rate that can&apos;t rise.</>} No need to pay the loan off first.
+          </p>
         </Confirm>
       )}
-    </section>
+    </>
   );
 }
