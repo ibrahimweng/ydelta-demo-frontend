@@ -132,19 +132,17 @@ function Tag({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * One way to use yDelta, as a wide card: a painted panel with its name on
- * one side, the steps and a button on the other.
+ * One way to use yDelta, as a wide card: a painted panel with its title on
+ * one side, the steps and a text link on the other.
  * The second card is mirrored.
  */
 function HowCard(props: { pic: string; title: string; label: string; steps: string[]; href: string; cta: string; flip?: boolean }) {
   return (
     <article className={`howc${props.flip ? ' howc-flip' : ''}`}>
       <PaintPanel src={props.pic} className="howc-pic">
-        <span className="howc-chip">Simple mode</span>
-        <h3 className="howc-title">{props.title}</h3>
+        <h3 className="howc-title">{props.label}</h3>
       </PaintPanel>
       <div className="howc-side">
-        <p className="howc-label">{props.label}</p>
         <div className="howc-bottom">
           <ul className="howc-steps">
             {props.steps.map((t) => (
