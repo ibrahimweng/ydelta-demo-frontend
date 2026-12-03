@@ -69,7 +69,7 @@ function Orbits() {
   );
 }
 
-export function Art({ kind, size = 'md' }: { kind: ArtKind; size?: 'md' | 'sm' }) {
+export function Art({ kind, size = 'md', flat }: { kind: ArtKind; size?: 'md' | 'sm'; flat?: boolean }) {
   return (
     <svg className={`art art-${size}`} viewBox="0 0 240 150" role="img" aria-hidden>
       <defs>
@@ -79,8 +79,8 @@ export function Art({ kind, size = 'md' }: { kind: ArtKind; size?: 'md' | 'sm' }
           <stop offset="100%" stopColor="#6cb0ff" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <rect x="0" y="0" width="240" height="150" fill="url(#art-glow)" />
-      <Orbits />
+      {!flat && <rect x="0" y="0" width="240" height="150" fill="url(#art-glow)" />}
+      {!flat && <Orbits />}
       {kind === 'lend' && (
         <>
           <Stack cx={62} cy={104} n={4} r={18} accent />
@@ -145,6 +145,75 @@ export function Art({ kind, size = 'md' }: { kind: ArtKind; size?: 'md' | 'sm' }
           <path d="M120 22 l-10 20 h10 l-6 18 l18 -24 h-10 l6 -14 Z" fill="none" stroke={A} strokeWidth={1.3} strokeLinejoin="round" className="art-float" />
         </>
       )}
+    </svg>
+  );
+}
+
+export type RoleKind = 'vaults' | 'private' | 'curator' | 'keeper';
+
+/** Flat line drawings for the Pro roles on the landing page: no glow, no rings. */
+export function RoleArt({ role }: { role: RoleKind }) {
+  return (
+    <svg className="role-art" viewBox="0 0 240 150" role="img" aria-hidden>
+      {role === 'vaults' && (
+        <>
+          {/* lenders' money in on the left, borrowers take it out on the right */}
+          <Stack cx={40} cy={112} n={4} r={15} accent />
+          <Flow d="M54 82 C 70 58, 92 52, 104 62" />
+          <Box cx={120} cy={70} a={30} h={34} mark />
+          <Flow d="M138 92 C 156 108, 178 112, 190 104" />
+          <Stack cx={202} cy={124} n={2} r={13} />
+        </>
+      )}
+      {role === 'private' && (
+        <>
+          {/* only your money goes in */}
+          <ellipse cx={136} cy={96} rx={70} ry={38} fill="none" stroke="rgba(241,241,245,0.2)" strokeDasharray="1 4" />
+          <Stack cx={56} cy={110} n={5} r={15} accent />
+          <Flow d="M70 72 C 90 46, 118 44, 128 56" />
+          <Box cx={146} cy={70} a={32} h={36} mark />
+        </>
+      )}
+      {role === 'curator' && (
+        <>
+          {/* many lenders in, a small fee back to you */}
+          <Stack cx={36} cy={124} n={2} r={12} />
+          <Stack cx={70} cy={132} n={3} r={12} />
+          <Stack cx={48} cy={92} n={2} r={12} />
+          <Flow d="M62 84 C 84 62, 112 58, 128 68" />
+          <Flow d="M86 116 C 106 110, 120 104, 130 96" />
+          <Box cx={150} cy={74} a={32} h={36} mark />
+          <Flow d="M168 56 C 182 36, 196 30, 206 34" />
+          <Coin cx={212} cy={30} r={9} t={3} accent cls="art-float" />
+        </>
+      )}
+      {role === 'keeper' && (
+        <>
+          {/* the jobs that keep it running */}
+          <Box cx={88} cy={78} a={30} h={32} />
+          <Box cx={152} cy={78} a={30} h={32} mark />
+          <path d="M122 22 l-10 20 h10 l-6 18 l18 -24 h-10 l6 -14 Z" fill="none" stroke={A} strokeWidth={1.3} strokeLinejoin="round" className="art-float" />
+          <circle cx={88} cy={44} r={3} fill="none" stroke={L} />
+          <circle cx={152} cy={44} r={3} fill="none" stroke={A} />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** The closing call to action's drawing: a test wallet's coins going into Vaults. */
+export function CtaArt() {
+  return (
+    <svg className="cta-art" viewBox="0 0 480 190" role="img" aria-hidden>
+      <path d="M240 60 L440 130 L240 200 L40 130 Z" fill="none" stroke="rgba(241,241,245,0.2)" strokeDasharray="1 5" transform="translate(0 -24)" />
+      <Stack cx={92} cy={126} n={5} r={16} accent />
+      <Stack cx={136} cy={146} n={3} r={16} />
+      <Stack cx={150} cy={104} n={2} r={14} />
+      <Stack cx={186} cy={130} n={4} r={14} accent />
+      <Flow d="M204 98 C 236 64, 270 56, 296 70" />
+      <Box cx={324} cy={86} a={40} h={40} mark />
+      <Box cx={394} cy={118} a={22} h={22} faint />
+      <Coin cx={262} cy={46} r={9} t={3} accent cls="art-float" />
     </svg>
   );
 }

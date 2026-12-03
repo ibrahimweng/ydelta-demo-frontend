@@ -2,13 +2,15 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { RoleArt, type RoleKind } from './art';
 import { Glyph } from './glyph';
 
 interface Role {
-  id: string;
+  id: RoleKind;
   name: string;
   line: string;
-  points: string[];
+  what: string;
+  facts: [string, string][];
   href: string;
   cta: string;
 }
@@ -18,11 +20,10 @@ const ROLES: Role[] = [
     id: 'vaults',
     name: 'Vaults',
     line: 'Where every rate comes from.',
-    points: [
-      'One coin, one round, one end date for every loan in it',
-      'The rate is Project 0’s rate plus a margin',
-      'The margin rises as more of the Vault is lent',
-      'Money not lent yet keeps earning in Project 0',
+    what: 'A Vault holds lenders’ money for one coin and one length of time, and quotes a rate anyone can take straight away. Money not lent yet keeps earning in Project 0.',
+    facts: [
+      ['Rate', 'Project 0 + a margin'],
+      ['Every loan due', 'At the round’s end'],
     ],
     href: '/app?tab=vaults',
     cta: 'See all Vaults',
@@ -31,7 +32,11 @@ const ROLES: Role[] = [
     id: 'private',
     name: 'Private lenders',
     line: 'Lend your own money, on your own rules.',
-    points: ['Only your money goes in', 'You pick the coin, the length and your margin', 'You decide who can borrow', 'Pause new loans any time'],
+    what: 'Create a Vault only you put money into. Pick the coin, how long, your margin and what borrowers can put up, and decide who can borrow.',
+    facts: [
+      ['Who lends', 'Only you'],
+      ['Pause', 'Any time'],
+    ],
     href: '/app?tab=mine',
     cta: 'Create a Vault',
   },
@@ -39,7 +44,11 @@ const ROLES: Role[] = [
     id: 'curator',
     name: 'Curators',
     line: 'Run a Vault for other lenders and earn a fee.',
-    points: ['Anyone can bring money to your Vault', 'Earn 10% of the interest it makes', 'Rule changes wait for the next round', 'Collect your fee whenever you like'],
+    what: 'Open your Vault to anyone. Lenders bring the money, you set the rules, and a share of the interest comes back to you.',
+    facts: [
+      ['Your fee', '10% of the interest'],
+      ['Rule changes', 'Start next round'],
+    ],
     href: '/app?tab=mine',
     cta: 'Start a Pool Vault',
   },
@@ -47,7 +56,11 @@ const ROLES: Role[] = [
     id: 'keeper',
     name: 'Keepers',
     line: 'Keep the market running and get paid for it.',
-    points: ['End rounds and pay lenders back on time', 'Sell what was put up when a loan isn’t repaid', 'Earn 2% of what a sale repays', 'Run jobs yourself, or switch on auto'],
+    what: 'Some jobs need doing on time: ending a round, paying lenders back, and selling what was put up when a loan isn’t repaid. Anyone can do them.',
+    facts: [
+      ['You earn', '2% of what a sale repays'],
+      ['Run', 'Yourself, or on auto'],
+    ],
     href: '/app?tab=keeper',
     cta: 'Open Keeper',
   },
@@ -55,12 +68,13 @@ const ROLES: Role[] = [
 
 /**
  * The Pro roles, after Loopscale's "For Curators / For Builders": the names
- * stacked large on the left, the chosen one bright and the rest faded, and
- * on the right one line, a button to try it, and four points.
+ * stacked large on the left, the chosen one bright and the rest faded. On the
+ * right, one line and a button to try it, then a picture and a short
+ * explanation. Every role's detail sits in the same space, so switching never
+ * moves anything else on the page.
  */
 export function ProExplorer() {
   const [active, setActive] = useState(0);
-  const role = ROLES[active];
 
   const onKey = (e: React.KeyboardEvent) => {
     const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
@@ -81,7 +95,7 @@ export function ProExplorer() {
             type="button"
             role="tab"
             aria-selected={i === active}
-            aria-controls="role-panel"
+            aria-controls={`role-panel-${r.id}`}
             tabIndex={i === active ? 0 : -1}
             className="roles-name"
             onClick={() => setActive(i)}
@@ -93,23 +107,40 @@ export function ProExplorer() {
         ))}
       </div>
 
-      <div id="role-panel" role="tabpanel" aria-labelledby={`role-${role.id}`} className="roles-panel" key={role.id}>
-        <div className="roles-lead">
-          <p>{role.line}</p>
-          <Link href={role.href} className="btn btn-primary">
-            {role.cta} <Glyph name="arrow-right" size={15} />
-          </Link>
-        </div>
-        <ul className="roles-points">
-          {role.points.map((p, i) => (
-            <li key={p} style={{ animationDelay: `${60 + i * 50}ms` }}>
-              <span className="roles-check">
-                <Glyph name="check" size={13} />
-              </span>
-              {p}
-            </li>
-          ))}
-        </ul>
+      <div className="roles-stage">
+        {ROLES.map((r, i) => (
+          <div
+            key={r.id}
+            id={`role-panel-${r.id}`}
+            role="tabpanel"
+            aria-labelledby={`role-${r.id}`}
+            aria-hidden={i !== active}
+            className={`roles-panel${i === active ? ' is-on' : ''}`}
+          >
+            <div className="roles-lead">
+              <p>{r.line}</p>
+              <Link href={r.href} className="btn btn-primary" tabIndex={i === active ? 0 : -1}>
+                {r.cta} <Glyph name="arrow-right" size={15} />
+              </Link>
+            </div>
+            <div className="roles-card">
+              <div className="roles-pic">
+                <RoleArt role={r.id} />
+              </div>
+              <div className="roles-words">
+                <p className="roles-what">{r.what}</p>
+                <dl className="roles-facts">
+                  {r.facts.map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

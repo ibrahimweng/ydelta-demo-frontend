@@ -474,25 +474,35 @@ body:has(.landing) {
 }
 
 .cta {
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-  margin: 24px 0 72px;
-  padding: 56px 24px;
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  background: radial-gradient(80% 120% at 50% 0%, rgba(167, 151, 255, 0.16), transparent 70%), var(--panel);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
   text-align: center;
 }
 
 .cta h2 {
-  font-size: clamp(26px, 3vw, 36px);
+  max-width: 18ch;
+  font-size: clamp(36px, 4.6vw, 60px);
   font-weight: 650;
-  letter-spacing: -0.025em;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+
+.cta p {
+  max-width: 46ch;
+  font-size: 18px;
 }
 
 .cta .btn {
-  margin-top: 10px;
+  margin-top: 16px;
+}
+
+.cta-art {
+  width: min(100%, 680px);
+  height: auto;
+  margin-top: 40px;
 }
 
 .l-foot {
@@ -3328,11 +3338,49 @@ body:has(.landing) {
 }
 
 
-/* Landing: sections change by a soft shift in shade, never a line. */
+/* ── Landing layout ───────────────────────────────────
+   Two thin lines run down the page at the content's edges, as on Stripe,
+   and every section gets its own screen. Sections change by a flat shift in
+   shade, never a line across. */
+.landing {
+  position: relative;
+  max-width: calc(var(--max) + 96px);
+  padding: 0 48px;
+}
+
+.landing::before,
+.landing::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 1px;
+  background: var(--line);
+  content: '';
+  pointer-events: none;
+}
+
+.landing::before {
+  left: 0;
+}
+
+.landing::after {
+  right: 0;
+}
+
+.hero,
 .why,
-.pro {
+.how,
+.pro,
+.know,
+.cta {
   position: relative;
   isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 120px 0;
 }
 
 .why::before,
@@ -3344,29 +3392,24 @@ body:has(.landing) {
   z-index: -1;
   width: 100vw;
   transform: translateX(-50%);
-  background: linear-gradient(180deg, transparent, rgba(241, 241, 245, 0.022) 160px, rgba(241, 241, 245, 0.022) calc(100% - 160px), transparent);
+  background: #0d0d11;
   content: '';
   pointer-events: none;
 }
 
-.pro::before {
-  background:
-    radial-gradient(50% 60% at 20% 50%, rgba(167, 151, 255, 0.05), transparent 70%),
-    linear-gradient(180deg, transparent, rgba(241, 241, 245, 0.022) 160px, rgba(241, 241, 245, 0.022) calc(100% - 160px), transparent);
-}
-
-/* Landing hero: the moving grid behind, the Vault beside the words. */
 .l-top {
   position: relative;
   z-index: 2;
 }
 
+/* Hero: the grid behind, the drawing beside the words. */
 .hero {
-  position: relative;
-  isolation: isolate;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  min-height: 600px;
-  padding: 32px 0 72px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: 24px;
+  min-height: calc(100svh - 80px);
+  padding: 24px 0 96px;
 }
 
 .hero-words {
@@ -3377,53 +3420,32 @@ body:has(.landing) {
 .hero-bg {
   position: absolute;
   top: -96px;
-  bottom: 0;
   left: 50%;
   z-index: -1;
   width: 100vw;
   height: calc(100% + 96px);
   transform: translateX(-50%);
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 72%, transparent);
-  mask-image: linear-gradient(180deg, #000 0, #000 72%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 70%, transparent);
+  mask-image: linear-gradient(180deg, #000 0, #000 70%, transparent);
 }
 
 .hero-pic {
-  display: grid;
-  place-items: center;
-  margin: -48px -56px -48px 0;
+  margin-right: -32px;
 }
 
 .hero-obj {
   display: block;
   width: 100%;
-  max-width: 640px;
-  aspect-ratio: 1;
+  aspect-ratio: 1.2;
 }
 
-@media (max-width: 960px) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr);
-    min-height: 0;
-    padding: 24px 0 48px;
-  }
-
-  .hero-pic {
-    margin: -24px auto -40px;
-    width: min(100%, 460px);
-  }
-}
-
-/* Landing: the Pro roles, after Loopscale. Big names on the left, the chosen one's detail on the right. */
-.pro {
-  padding: 96px 0;
-}
-
+/* Pro roles, after Loopscale. */
 .roles {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 64px;
-  margin-top: 56px;
+  margin-top: 64px;
 }
 
 .roles-names {
@@ -3456,16 +3478,33 @@ body:has(.landing) {
 }
 
 .roles-name:focus-visible {
+  border-radius: 6px;
   outline: 2px solid var(--accent);
   outline-offset: 4px;
-  border-radius: 6px;
+}
+
+/* Every role's detail sits in one cell, so the tallest sets the height and nothing below ever moves. */
+.roles-stage {
+  display: grid;
 }
 
 .roles-panel {
   display: grid;
-  align-content: start;
-  gap: 40px;
-  padding-top: 14px;
+  grid-area: 1 / 1;
+  grid-template-rows: auto 1fr;
+  gap: 32px;
+  padding-top: 12px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 260ms var(--ease),
+    visibility 0s linear 260ms;
+}
+
+.roles-panel.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 260ms var(--ease);
 }
 
 .roles-lead {
@@ -3473,55 +3512,90 @@ body:has(.landing) {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  animation: roles-in 420ms var(--ease) both;
+  min-height: 56px;
 }
 
 .roles-lead p {
-  max-width: 30ch;
-  color: var(--text-2);
-  font-size: 20px;
-  line-height: 1.4;
+  max-width: 28ch;
+  color: var(--text);
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
 }
 
 .roles-lead .btn {
   flex: none;
 }
 
-.roles-points {
+.roles-card {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 36px 40px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
 }
 
-.roles-points li {
-  display: grid;
-  gap: 14px;
-  max-width: 24ch;
-  color: var(--text);
-  font-size: 17px;
-  font-weight: 550;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  animation: roles-in 420ms var(--ease) both;
-}
-
-.roles-check {
+.roles-pic {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--raised-2);
-  color: var(--accent);
+  padding: 20px;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.role-art {
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+}
+
+.roles-words {
+  display: grid;
+  align-content: space-between;
+  gap: 24px;
+  padding: 24px 26px;
+}
+
+.roles-what {
+  color: var(--text-2);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+
+.roles-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 0;
+}
+
+.roles-facts dt {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.roles-facts dd {
+  margin: 2px 0 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.roles-panel.is-on .roles-lead,
+.roles-panel.is-on .roles-card {
+  animation: roles-in 380ms var(--ease) both;
+}
+
+.roles-panel.is-on .roles-card {
+  animation-delay: 60ms;
 }
 
 @keyframes roles-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -3530,17 +3604,52 @@ body:has(.landing) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .roles-lead,
-  .roles-points li {
+  .roles-panel,
+  .roles-panel.is-on .roles-lead,
+  .roles-panel.is-on .roles-card {
     animation: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    padding: 24px 0 72px;
+  }
+
+  .hero-pic {
+    margin: 0 -12px;
   }
 }
 
 @media (max-width: 860px) {
+  .landing {
+    padding: 0 24px;
+  }
+
+  .landing::before {
+    left: 8px;
+  }
+
+  .landing::after {
+    right: 8px;
+  }
+
+  .why,
+  .how,
+  .pro,
+  .know,
+  .cta {
+    min-height: 0;
+    padding: 96px 0;
+  }
+
   .roles {
     grid-template-columns: minmax(0, 1fr);
     gap: 28px;
-    margin-top: 32px;
+    margin-top: 36px;
   }
 
   .roles-names {
@@ -3553,25 +3662,26 @@ body:has(.landing) {
     font-size: 26px;
   }
 
-  .roles-panel {
-    gap: 28px;
-    padding-top: 0;
-  }
-
   .roles-lead {
     flex-direction: column;
     align-items: flex-start;
+    gap: 16px;
   }
 
   .roles-lead p {
     font-size: 18px;
   }
 
-  .roles-points {
-    gap: 24px 20px;
+  .roles-card {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .roles-points li {
-    font-size: 15px;
+  .roles-pic {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .role-art {
+    max-width: 240px;
   }
 }

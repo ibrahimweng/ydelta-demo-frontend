@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Brand } from '@/components/brand';
+import { CtaArt } from '@/components/art';
 import { HeroScene } from '@/components/hero-scene';
 import { ProExplorer } from '@/components/pro-explorer';
 
@@ -133,6 +134,7 @@ export default function Landing() {
         <Link href="/app" className="btn btn-primary btn-lg">
           Try the app
         </Link>
+        <CtaArt />
       </section>
 
       <footer className="l-foot">
