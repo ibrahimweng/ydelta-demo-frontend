@@ -64,3 +64,24 @@ Icons are from Beetle Glyphs (core set, ISC licence: `LICENSE-glyphs-core.txt`),
 | `lib/format.ts` | Money, rates and dates in plain form |
 | `lib/sim/` | The yDelta simulation engine |
 | `app/globals.css` | All styling, in yDelta's dark colours |
+
+## Landing page design system
+
+The landing page (`app/page.tsx`) shares the app's colours and body text, and adds its own heading scale. The sizes and gaps are named in `app/globals.css` under "Landing type scale". Change them there, not in each section.
+
+| Name | Size | Used for |
+| --- | --- | --- |
+| `--l-h1` | 52 to 100px, medium weight | The hero line and the closing call to action |
+| `--l-h2` | 38 to 64px, medium weight | Each section's title |
+| `--l-h3` | 22 to 28px, medium weight | Titles inside a section, such as cards and columns |
+| `--l-gap-sub` | 18px | From a title to the line under it |
+| `--l-gap-body` | 56px (36px on phones) | From a section's heading to its content |
+
+Body text keeps its sizes: 15 to 17px, regular weight.
+
+Layout rules:
+
+- Two thin guide lines run down the page at the content's edges, from the top to the footer. No lines run across between sections. Sections change by a flat shift in shade.
+- Each section has its own screen-sized space. Content that changes inside a section (the app demo, the Pro roles, the What to know cards) sits in a fixed space, so nothing below it moves.
+- On wide screens, the section tags sit in the right margin and read top to bottom. They stick and stack as you scroll, and clicking one jumps to its section (`components/section-rail.tsx`). On smaller screens each tag sits above its title.
+- Flat colours only, with no gradients behind content.

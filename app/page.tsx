@@ -1,13 +1,14 @@
 import Link from 'next/link';
 import { Brand } from '@/components/brand';
 import { Glyph } from '@/components/glyph';
-import type { GlyphName } from '@/lib/glyphs';
 import { CtaArt } from '@/components/art';
 import { HeroScene } from '@/components/hero-scene';
+import { PaintPanel } from '@/components/paint-panel';
 import { KnowCards } from '@/components/know-cards';
 import { SpaceBg } from '@/components/space';
 import { WhyDemo } from '@/components/why-demo';
 import { ProExplorer } from '@/components/pro-explorer';
+import { SectionRail } from '@/components/section-rail';
 
 export default function Landing() {
   return (
@@ -16,17 +17,17 @@ export default function Landing() {
         <Brand />
         <nav className="l-nav" aria-label="Site">
           <a href="#how">How it works</a>
+          <a href="#why">Why yDelta</a>
           <a href="#pro">Pro</a>
           <a href="#know">What to know</a>
-          <Link href="/app" className="btn btn-primary btn-sm">
-            Try the app
-          </Link>
         </nav>
+        <Link href="/app" className="btn btn-primary btn-sm l-cta">
+          Try the app
+        </Link>
       </header>
 
       <section className="hero">
         <div className="hero-words">
-          <p className="eyebrow">Fixed-rate loans on Solana</p>
           <h1>Borrow and lend at a fixed rate.</h1>
           <p className="hero-sub">You know the rate and the due date before you start. Neither changes.</p>
           <div className="hero-actions">
@@ -37,7 +38,6 @@ export default function Landing() {
               How it works
             </a>
           </div>
-          <p className="muted small">A test wallet with $10,000 is ready. No sign-up, no real money.</p>
         </div>
         <HeroScene />
       </section>
@@ -50,29 +50,28 @@ export default function Landing() {
           </h2>
           <p className="muted section-sub">Two things most people come for. Both are in Simple mode.</p>
         </div>
-        <div className="how-grid">
-          <Flow
+        <div className="howcs">
+          <HowCard
+            pic="/landing/paint-lend.jpg"
             title="Lend"
-            line="Earn a fixed rate on a coin you hold."
-            steps={[
-              ['coins', 'Pick a coin and how long'],
-              ['lock', 'Your rate is fixed'],
-              ['arrow-down-left', 'Take it back any time'],
-            ]}
+            label="How lending works"
+            steps={['Pick a coin and how long: 7, 30 or 60 days', 'See your fixed rate, then lend', 'Take it back any time, by a date you see up front']}
+            href="/app?tab=lend"
+            cta="Try lending"
           />
-          <Flow
+          <HowCard
+            flip
+            pic="/landing/paint-borrow.jpg"
             title="Borrow"
-            line="Borrow against a coin you’d rather keep."
-            steps={[
-              ['shield-check', 'Put something up'],
-              ['calendar-clock', 'Pick your repay date'],
-              ['lock-open', 'Repay and get it back'],
-            ]}
+            label="How borrowing works"
+            steps={['Put up a coin you own, like SOL or BTC', 'Pick how much, and the date you’ll repay', 'Repay early or on time, and get it back']}
+            href="/app?tab=borrow"
+            cta="Try borrowing"
           />
         </div>
       </section>
 
-      <section className="why" aria-labelledby="why-title">
+      <section className="why" id="why" aria-labelledby="why-title">
         <Tag>Why yDelta</Tag>
         <h2 id="why-title" className="section-title">
           Most fixed-rate lending makes you post an offer and wait.
@@ -117,6 +116,7 @@ export default function Landing() {
         <span>yDelta</span>
         <span className="muted">Built on Project 0 · This version runs on sample data</span>
       </footer>
+      <SectionRail />
     </div>
   );
 }
@@ -131,22 +131,31 @@ function Tag({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** One way to use yDelta as three short steps, read left to right. */
-function Flow({ title, line, steps }: { title: string; line: string; steps: [GlyphName, string][] }) {
+/**
+ * One way to use yDelta, as a wide card: a painted panel with its name on
+ * one side, the steps and a button on the other.
+ * The second card is mirrored.
+ */
+function HowCard(props: { pic: string; title: string; label: string; steps: string[]; href: string; cta: string; flip?: boolean }) {
   return (
-    <div className="flow">
-      <h3>{title}</h3>
-      <p className="muted">{line}</p>
-      <ol>
-        {steps.map(([icon, text]) => (
-          <li key={text}>
-            <span className="flow-icon">
-              <Glyph name={icon} size={18} />
-            </span>
-            {text}
-          </li>
-        ))}
-      </ol>
-    </div>
+    <article className={`howc${props.flip ? ' howc-flip' : ''}`}>
+      <PaintPanel src={props.pic} className="howc-pic">
+        <span className="howc-chip">Simple mode</span>
+        <h3 className="howc-title">{props.title}</h3>
+      </PaintPanel>
+      <div className="howc-side">
+        <p className="howc-label">{props.label}</p>
+        <div className="howc-bottom">
+          <ul className="howc-steps">
+            {props.steps.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+          <Link href={props.href} className="howc-cta">
+            {props.cta} <Glyph name="arrow-right" size={14} />
+          </Link>
+        </div>
+      </div>
+    </article>
   );
 }

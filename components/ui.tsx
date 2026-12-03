@@ -162,7 +162,7 @@ export function Confirm({
       <div className={`dialog${phase === 'done' ? ' dialog-done' : ''}`} role="dialog" aria-modal="true" aria-labelledby="confirm-title">
         {art && (
           <div className="dialog-art">
-            <Art kind={art} />
+            <Art kind={art} flat />
             {phase === 'done' && (
               <span className="dialog-check" aria-hidden>
                 <Glyph name="check" size={22} />
