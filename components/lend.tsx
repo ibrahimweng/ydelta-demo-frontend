@@ -1,0 +1,220 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import type { AssetId } from '@/lib/sim/types.ts';
+import { deposit } from '@/lib/sim/engine.ts';
+import { LOAN_ASSETS, YOU, earnedBy, lendChoices, paidByIfAskedNow, walletOf } from '@/lib/views';
+import { day, dollarsShort, inDays, money, parseAmount, pct, weekday } from '@/lib/format';
+import { useStore } from './store';
+import { AmountField, Coin, Confirm, Hint, Line, trim, unit } from './ui';
+
+const START_AMOUNT: Record<AssetId, number> = { USDC: 1000, SOL: 10, BTC: 0.01, JITOSOL: 5 };
+
+export function Lend({ onDone }: { onDone: () => void }) {
+  const { state: s, act } = useStore();
+  const [asset, setAsset] = useState<AssetId>('USDC');
+  const [termDays, setTermDays] = useState(30);
+  const [vaultId, setVaultId] = useState<string | null>(null);
+  const [amountText, setAmountText] = useState(trim(START_AMOUNT.USDC));
+  const [asking, setAsking] = useState(false);
+  const [showWhere, setShowWhere] = useState(false);
+
+  const terms = useMemo(() => lendChoices(s, asset), [s, asset]);
+  const term = terms.find((t) => t.termDays === termDays) ?? terms[0];
+  const choice = term?.options.find((o) => o.vault.id === vaultId) ?? term?.options.find((o) => o.open) ?? term?.options[0];
+  const amount = parseAmount(amountText);
+  const have = walletOf(s, asset);
+
+  const problem = !choice
+    ? 'Nothing to lend into for this coin right now.'
+    : !choice.open
+      ? 'This Vault is full. Pick another.'
+      : amount <= 0
+        ? 'Enter how much to lend.'
+        : amount > have + 1e-9
+          ? `Your wallet has ${money(have, asset)}.`
+          : amount > choice.room + 1e-9
+            ? `This Vault takes ${money(choice.room, asset)} more.`
+            : null;
+
+  const pickAsset = (a: AssetId) => {
+    setAsset(a);
+    setVaultId(null);
+    setAmountText(trim(Math.min(START_AMOUNT[a], walletOf(s, a))));
+  };
+
+  const earned = choice ? earnedBy(s, choice.vault, amount) : 0;
+  const payBy = choice ? paidByIfAskedNow(s, choice.vault) : 0;
+
+  return (
+    <section className="panel" aria-labelledby="lend-title">
+      <div className="panel-main">
+        <h2 id="lend-title" className="panel-title">
+          Lend
+          <span className="panel-sub">Earn a rate on money you don&apos;t need right now.</span>
+        </h2>
+
+        <div className="step">
+          <p className="step-label">
+            <span className="step-n">1</span>What do you want to lend?
+          </p>
+          <div className="tiles">
+            {LOAN_ASSETS.map((a) => (
+              <button key={a} type="button" className="tile" aria-pressed={a === asset} onClick={() => pickAsset(a)}>
+                <Coin asset={a} size={28} />
+                <span className="tile-name">{unit(a)}</span>
+                <span className="tile-hint">You have {money(walletOf(s, a), a)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="step">
+          <p className="step-label">
+            <span className="step-n">2</span>For how long?
+            <Hint>Each Vault lends in rounds of 7, 30 or 60 days. Every loan in a round ends on the same date.</Hint>
+          </p>
+          <div className="terms">
+            {terms.map((t) => {
+              const best = t.options.find((o) => o.open) ?? t.options[0];
+              return (
+                <button
+                  key={t.termDays}
+                  type="button"
+                  className="term"
+                  aria-pressed={t.termDays === term?.termDays}
+                  disabled={!best.open}
+                  onClick={() => {
+                    setTermDays(t.termDays);
+                    setVaultId(null);
+                  }}
+                >
+                  <span className="term-days">{t.termDays} days</span>
+                  <span className="term-rate">{pct(best.apr)}</span>
+                  <span className="term-meta">a year · round ends {day(best.ends)}</span>
+                </button>
+              );
+            })}
+          </div>
+          {term && term.options.length > 1 && (
+            <div className="where">
+              <button type="button" className="link" aria-expanded={showWhere} onClick={() => setShowWhere((x) => !x)}>
+                Where waiting money earns: <strong>{choice?.venue}</strong> {showWhere ? '▴' : '▾'}
+              </button>
+              {showWhere && (
+                <div className="where-list">
+                  <p className="muted small">
+                    Money not lent yet sits in a Project 0 pool and earns there. Each choice is its own Vault with its own rate and date.
+                  </p>
+                  {term.options.map((o) => (
+                    <button
+                      key={o.vault.id}
+                      type="button"
+                      className="where-row"
+                      aria-pressed={o.vault.id === choice?.vault.id}
+                      disabled={!o.open}
+                      onClick={() => setVaultId(o.vault.id)}
+                    >
+                      <span>{o.venue}</span>
+                      <span className="muted">{o.open ? `${dollarsShort(o.deposited * s.prices[asset])} in it · ends ${day(o.ends)}` : 'Full'}</span>
+                      <span className="tone-pos">{pct(o.apr)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="step">
+          <p className="step-label">
+            <span className="step-n">3</span>How much?
+          </p>
+          <AmountField
+            id="lend-amount"
+            label="Amount to lend"
+            value={amountText}
+            onChange={setAmountText}
+            asset={asset}
+            max={have}
+            note={`Your wallet has ${money(have, asset)}.`}
+          />
+        </div>
+      </div>
+
+      <aside className="summary" aria-label="What you get">
+        <p className="summary-kicker">You lend</p>
+        <p className="summary-big">{money(amount, asset)}</p>
+        {choice && amount <= 0 && <p className="muted small">Pick how much to see what it earns, and when you can have it back.</p>}
+        {choice && amount > 0 && (
+          <>
+            <Line
+              label={
+                <>
+                  Rate <Hint>An estimate. It mixes the fixed rates of the loans this Vault has made with what its waiting money earns.</Hint>
+                </>
+              }
+              value={`about ${pct(choice.apr)} a year`}
+              tone="pos"
+            />
+            <Line label={`By ${weekday(choice.ends)}`} value={`about +${money(earned, asset)}`} />
+            <Line
+              label={
+                <>
+                  Taking it out <Hint>Ask any time. You are paid as the Vault&apos;s loans are repaid, at the latest by this date.</Hint>
+                </>
+              }
+              value={`paid by ${day(payBy)}`}
+            />
+            <p className="summary-note">
+              Borrowers put up more than they borrow. If what they put up loses too much value, it is sold to repay the Vault.
+            </p>
+          </>
+        )}
+        {problem && amount > 0 && <p className="summary-problem">{problem}</p>}
+        <button type="button" className="btn btn-primary btn-block" disabled={!!problem} onClick={() => setAsking(true)}>
+          {problem && amount <= 0 ? 'Enter an amount' : `Lend ${money(amount, asset)}`}
+        </button>
+      </aside>
+
+      {/* On a phone the summary is a long scroll down: the button and the one figure that matters stay in reach. */}
+      <div className="mobile-cta">
+        <span>
+          {choice && amount > 0 ? (
+            <>
+              <strong>about +{money(earned, asset)}</strong> by {day(choice.ends)}
+            </>
+          ) : (
+            'Enter an amount'
+          )}
+        </span>
+        <button type="button" className="btn btn-primary" disabled={!!problem} onClick={() => setAsking(true)}>
+          Lend
+        </button>
+      </div>
+
+      {asking && choice && (
+        <Confirm
+          title={`Lend ${money(amount, asset)}?`}
+          confirm="Confirm"
+          onClose={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            const ok = act((st) => deposit(st, choice.vault.id, YOU, amount), {
+              text: `Done. ${money(amount, asset)} is in ${choice.vault.name}, earning about ${pct(choice.apr)} a year.`,
+              action: { label: 'See it', run: onDone },
+            });
+            if (ok) setAmountText('');
+          }}
+        >
+          <Line label="Into" value={choice.vault.name} />
+          <Line label="Rate" value={`about ${pct(choice.apr)} a year`} />
+          <Line label={`By ${weekday(choice.ends)} (${inDays(choice.ends, s.now)})`} value={`about +${money(earned, asset)}`} />
+          <Line label="Taking it out" value={`ask any time, paid by ${day(payBy)}`} />
+          <p className="dialog-note">Your money is lent to borrowers. It stays in the Vault until you ask for it back.</p>
+        </Confirm>
+      )}
+    </section>
+  );
+}
+
