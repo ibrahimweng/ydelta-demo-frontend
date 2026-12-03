@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { Brand } from '@/components/brand';
+import { Glyph } from '@/components/glyph';
+import type { GlyphName } from '@/lib/glyphs';
 import { CtaArt } from '@/components/art';
 import { HeroScene } from '@/components/hero-scene';
 import { KnowCards } from '@/components/know-cards';
@@ -40,7 +42,38 @@ export default function Landing() {
         <HeroScene />
       </section>
 
+      <section className="how" id="how" aria-labelledby="how-title">
+        <Tag>The basics</Tag>
+        <div className="section-head">
+          <h2 id="how-title" className="section-title">
+            How it works
+          </h2>
+          <p className="muted section-sub">Two things most people come for. Both are in Simple mode.</p>
+        </div>
+        <div className="how-grid">
+          <Flow
+            title="Lend"
+            line="Earn a fixed rate on a coin you hold."
+            steps={[
+              ['coins', 'Pick a coin and how long'],
+              ['lock', 'Your rate is fixed'],
+              ['arrow-down-left', 'Take it back any time'],
+            ]}
+          />
+          <Flow
+            title="Borrow"
+            line="Borrow against a coin you’d rather keep."
+            steps={[
+              ['shield-check', 'Put something up'],
+              ['calendar-clock', 'Pick your repay date'],
+              ['lock-open', 'Repay and get it back'],
+            ]}
+          />
+        </div>
+      </section>
+
       <section className="why" aria-labelledby="why-title">
+        <Tag>Why yDelta</Tag>
         <h2 id="why-title" className="section-title">
           Most fixed-rate lending makes you post an offer and wait.
           <span className="muted"> yDelta gives you a price now.</span>
@@ -48,49 +81,9 @@ export default function Landing() {
         <WhyDemo />
       </section>
 
-      <section className="how" id="how" aria-labelledby="how-title">
-        <div className="section-head">
-          <p className="eyebrow">The basics</p>
-          <h2 id="how-title" className="section-title">
-            How it works
-          </h2>
-          <p className="muted section-sub">Two things most people come for. Both are in Simple mode.</p>
-        </div>
-        <div className="how-grid">
-          <div className="how-col">
-            <h3>Lend</h3>
-            <ol>
-              <li>
-                <strong>Pick a coin and how long.</strong> USDC, SOL or BTC, for 7, 30 or 60 days.
-              </li>
-              <li>
-                <strong>Your money is lent at a fixed rate.</strong> Until a borrower takes it, it earns in Project 0.
-              </li>
-              <li>
-                <strong>Ask for it back any time.</strong> You&apos;re paid as loans are repaid, by a date you see up front.
-              </li>
-            </ol>
-          </div>
-          <div className="how-col">
-            <h3>Borrow</h3>
-            <ol>
-              <li>
-                <strong>Put something up.</strong> SOL, BTC, JitoSOL or USDC. It stays yours and keeps earning.
-              </li>
-              <li>
-                <strong>Pick how much and when you&apos;ll repay.</strong> The rate is fixed until then.
-              </li>
-              <li>
-                <strong>Repay and get it back.</strong> Repaying early costs nothing.
-              </li>
-            </ol>
-          </div>
-        </div>
-      </section>
-
       <section className="pro" id="pro" aria-labelledby="pro-title">
+        <Tag>Pro</Tag>
         <div className="section-head">
-          <p className="eyebrow">Pro</p>
           <h2 id="pro-title" className="section-title">
             Run the market, not just use it.
           </h2>
@@ -100,7 +93,8 @@ export default function Landing() {
       </section>
 
       <section className="know" id="know" aria-labelledby="know-title">
-        <div className="know-head">
+        <Tag>Before you start</Tag>
+        <div className="section-head">
           <h2 id="know-title" className="section-title">
             What to know
           </h2>
@@ -123,6 +117,36 @@ export default function Landing() {
         <span>yDelta</span>
         <span className="muted">Built on Project 0 · This version runs on sample data</span>
       </footer>
+    </div>
+  );
+}
+
+/** A section's tag. On wide screens it sits outside the left guide line. */
+function Tag({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="tag-side">
+      <span aria-hidden />
+      {children}
+    </p>
+  );
+}
+
+/** One way to use yDelta as three short steps, read left to right. */
+function Flow({ title, line, steps }: { title: string; line: string; steps: [GlyphName, string][] }) {
+  return (
+    <div className="flow">
+      <h3>{title}</h3>
+      <p className="muted">{line}</p>
+      <ol>
+        {steps.map(([icon, text]) => (
+          <li key={text}>
+            <span className="flow-icon">
+              <Glyph name={icon} size={18} />
+            </span>
+            {text}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

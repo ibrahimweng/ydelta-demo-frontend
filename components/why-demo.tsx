@@ -73,11 +73,16 @@ export function WhyDemo() {
   );
 }
 
-/** The app's frame: a top bar like the real one, and the scene inside. */
+/** A plain line drawing of a browser window, with the app inside it. */
 function Window({ on, children }: { on: boolean; children: React.ReactNode }) {
   return (
     <div className={`demo-scene${on ? ' is-on' : ''}`}>
       <div className="demo-win">
+        <div className="demo-chrome" aria-hidden>
+          <i />
+          <i />
+          <i />
+        </div>
         <div className="demo-top">
           <span className="demo-brand">
             <span className="demo-logo">

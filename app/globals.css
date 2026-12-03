@@ -3383,7 +3383,7 @@ body:has(.landing) {
   padding: 120px 0;
 }
 
-.why::before,
+.how::before,
 .pro::before {
   position: absolute;
   top: 0;
@@ -4137,169 +4137,6 @@ body:has(.landing) {
   line-height: 1.5;
 }
 
-/* "What to know": two tall cards, after Inception Labs. */
-.know {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-content: center;
-  align-items: center;
-  gap: 56px;
-}
-
-.know-head .section-sub {
-  max-width: 30ch;
-}
-
-.kcards {
-  display: grid;
-  grid-template-columns: repeat(2, 340px);
-  gap: 16px;
-}
-
-.kcard {
-  --tone: 167, 151, 255;
-  position: relative;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  overflow: hidden;
-  aspect-ratio: 3 / 4;
-  padding: 26px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--panel);
-  outline: none;
-  cursor: default;
-  transition:
-    background 400ms var(--ease),
-    border-color 400ms var(--ease);
-}
-
-.kcard-borrow {
-  --tone: 242, 166, 90;
-}
-
-.kcard h3 {
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.kcard-art {
-  display: grid;
-  place-items: center;
-  transition: transform 600ms var(--ease);
-}
-
-.know-art {
-  width: 118%;
-  max-width: 340px;
-  height: auto;
-  margin: -8% 0;
-}
-
-.kcard-borrow .know-art [stroke='#a797ff'] {
-  stroke: rgb(242, 166, 90);
-}
-
-.know-spin {
-  transform-box: view-box;
-  transform-origin: 120px 112px;
-  animation: know-spin 40s linear infinite;
-}
-
-@keyframes know-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.kcard-text {
-  position: absolute;
-  right: 26px;
-  bottom: 26px;
-  left: 26px;
-  color: var(--text);
-  font-size: 16px;
-  line-height: 1.5;
-  opacity: 0;
-  transform: translateY(18px);
-  transition:
-    opacity 400ms var(--ease),
-    transform 500ms var(--ease);
-}
-
-.kcard-plus {
-  justify-self: end;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--line-2);
-  border-radius: 50%;
-  color: var(--text-2);
-  font-size: 18px;
-  line-height: 1;
-  transition:
-    transform 400ms var(--ease),
-    opacity 300ms var(--ease);
-}
-
-.kcard:hover,
-.kcard:focus-visible {
-  border-color: rgba(var(--tone), 0.45);
-  background: color-mix(in srgb, rgb(var(--tone)) 9%, var(--panel));
-}
-
-.kcard:hover .kcard-art,
-.kcard:focus-visible .kcard-art {
-  transform: translateY(-34px) scale(0.78);
-}
-
-.kcard:hover .kcard-text,
-.kcard:focus-visible .kcard-text {
-  opacity: 1;
-  transform: none;
-}
-
-.kcard:hover .kcard-plus,
-.kcard:focus-visible .kcard-plus {
-  opacity: 0;
-  transform: rotate(45deg);
-}
-
-@media (hover: none) {
-  .kcard {
-    border-color: rgba(var(--tone), 0.35);
-    background: color-mix(in srgb, rgb(var(--tone)) 7%, var(--panel));
-  }
-
-  .kcard-art {
-    transform: translateY(-34px) scale(0.78);
-  }
-
-  .kcard-text {
-    opacity: 1;
-    transform: none;
-  }
-
-  .kcard-plus {
-    display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .know-spin {
-    animation: none;
-  }
-}
-
-@media (max-width: 1100px) {
-  .know {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
-  }
-}
-
 @media (max-width: 860px) {
   .demo-stage {
     height: 420px;
@@ -4338,12 +4175,404 @@ body:has(.landing) {
     border-left: 0;
   }
 
+}
+
+/* Navigation: logo at the far left of the screen, links at the far right. */
+.l-top {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  padding: 0 32px;
+}
+
+/* A section's tag sits outside the left guide line when there's room. */
+.tag-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: var(--text-3);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tag-side span {
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+@media (min-width: 1300px) {
+  .tag-side {
+    position: absolute;
+    top: var(--tag-top, 120px);
+    right: calc(100% + 48px + 14px);
+    margin: 0;
+    white-space: nowrap;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+}
+
+/* How it works: right under the hero, short, read as steps. */
+.how {
+  min-height: 0;
+  padding: 112px 0;
+  --tag-top: 118px;
+}
+
+.how-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 40px;
+}
+
+.flow {
+  display: grid;
+  gap: 6px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--bg);
+}
+
+.flow h3 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.flow ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.flow li {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.flow li::before {
+  display: none;
+}
+
+.flow li + li::after {
+  position: absolute;
+  top: 20px;
+  right: calc(100% + 6px);
+  width: calc(100% - 52px);
+  border-top: 1px dashed var(--line-2);
+  content: '';
+}
+
+.flow-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  color: var(--accent);
+}
+
+.why {
+  --tag-top: 128px;
+}
+
+.pro {
+  --tag-top: 104px;
+}
+
+.know {
+  --tag-top: 128px;
+}
+
+/* The demo's browser: a plain line frame with three coloured dots. */
+.demo-chrome {
+  display: flex;
+  gap: 7px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.demo-chrome i {
+  width: 10px;
+  height: 10px;
+  border: 1px solid #ff5f57;
+  border-radius: 50%;
+}
+
+.demo-chrome i:nth-child(2) {
+  border-color: #febc2e;
+}
+
+.demo-chrome i:nth-child(3) {
+  border-color: #28c840;
+}
+
+.demo-body {
+  height: calc(100% - 46px - 33px);
+}
+
+/* What to know: two big cards under the heading, after Inception Labs. */
+.know {
+  display: flex;
+}
+
+.kcards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 40px;
+}
+
+.kcard {
+  --tone: 167, 151, 255;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: hidden;
+  min-height: clamp(440px, 46vw, 580px);
+  padding: 30px 32px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  outline: none;
+  transition:
+    background 450ms var(--ease),
+    border-color 450ms var(--ease);
+}
+
+.kcard-borrow {
+  --tone: 242, 166, 90;
+}
+
+.kcard h3 {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.kcard-art {
+  display: grid;
+  place-items: center;
+  transition: transform 700ms var(--ease);
+}
+
+.kicon {
+  width: min(78%, 300px);
+  height: auto;
+  overflow: visible;
+}
+
+.kicon path,
+.kicon ellipse {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.k-face {
+  fill: var(--panel) !important;
+  stroke: rgba(241, 241, 245, 0.7);
+  stroke-width: 1.1;
+  transition: fill 450ms var(--ease);
+}
+
+.k-line {
+  stroke: rgba(241, 241, 245, 0.6);
+  stroke-width: 1;
+}
+
+.k-hatch {
+  stroke: rgba(241, 241, 245, 0.22);
+  stroke-width: 1;
+}
+
+.k-faint {
+  stroke: rgba(241, 241, 245, 0.3);
+}
+
+.k-ring {
+  stroke: rgba(241, 241, 245, 0.5);
+  stroke-width: 1;
+}
+
+.k-tone {
+  stroke: rgba(var(--tone), 0.85);
+}
+
+.k-flow {
+  stroke-dasharray: 6 5;
+}
+
+.k-stream {
+  stroke-dasharray: 2 6;
+}
+
+.kcard-text {
+  position: absolute;
+  right: 32px;
+  bottom: 30px;
+  left: 32px;
+  max-width: 40ch;
+  color: var(--text);
+  font-size: 17px;
+  line-height: 1.5;
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 450ms var(--ease),
+    transform 550ms var(--ease);
+}
+
+.kcard-plus {
+  justify-self: start;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1;
+  transition:
+    opacity 300ms var(--ease),
+    transform 450ms var(--ease);
+}
+
+.kcard:hover,
+.kcard:focus-visible {
+  border-color: rgba(var(--tone), 0.45);
+  background: color-mix(in srgb, rgb(var(--tone)) 9%, var(--panel));
+}
+
+.kcard:hover .k-face,
+.kcard:focus-visible .k-face {
+  fill: color-mix(in srgb, rgb(var(--tone)) 9%, var(--panel)) !important;
+}
+
+.kcard:hover .kcard-art,
+.kcard:focus-visible .kcard-art {
+  transform: translateY(-40px) scale(0.86);
+}
+
+.kcard:hover .kcard-text,
+.kcard:focus-visible .kcard-text {
+  opacity: 1;
+  transform: none;
+}
+
+.kcard:hover .kcard-plus,
+.kcard:focus-visible .kcard-plus {
+  opacity: 0;
+  transform: rotate(45deg);
+}
+
+.kcard:hover .k-flow,
+.kcard:focus-visible .k-flow {
+  animation: k-flow 3s linear infinite;
+}
+
+.kcard:hover .k-stream,
+.kcard:focus-visible .k-stream {
+  animation: k-flow 1.4s linear infinite;
+}
+
+.kcard:hover .k-hatch,
+.kcard:focus-visible .k-hatch {
+  stroke: rgba(var(--tone), 0.35);
+  transition: stroke 450ms var(--ease);
+}
+
+@keyframes k-flow {
+  to {
+    stroke-dashoffset: -44;
+  }
+}
+
+@media (hover: none) {
+  .kcard {
+    border-color: rgba(var(--tone), 0.35);
+    background: color-mix(in srgb, rgb(var(--tone)) 7%, var(--panel));
+  }
+
+  .k-face {
+    fill: color-mix(in srgb, rgb(var(--tone)) 7%, var(--panel)) !important;
+  }
+
+  .kcard-art {
+    transform: translateY(-40px) scale(0.86);
+  }
+
+  .kcard-text {
+    opacity: 1;
+    transform: none;
+  }
+
+  .kcard-plus {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kcard:hover .k-flow,
+  .kcard:hover .k-stream {
+    animation: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .l-top {
+    padding: 0 20px;
+  }
+
+  .how {
+    padding: 80px 0;
+  }
+
+  .how-grid,
   .kcards {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .flow {
+    padding: 22px;
+  }
+
+  .flow ol {
+    gap: 8px;
+  }
+
+  .flow li {
+    font-size: 13.5px;
+  }
+
   .kcard {
-    aspect-ratio: auto;
-    min-height: 420px;
+    min-height: 460px;
+    padding: 24px;
+  }
+
+  .kcard-text {
+    right: 24px;
+    bottom: 24px;
+    left: 24px;
+    font-size: 16px;
   }
 }
