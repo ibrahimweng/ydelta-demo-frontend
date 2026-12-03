@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Brand } from '@/components/brand';
 import { Glyph } from '@/components/glyph';
 import { CtaArt } from '@/components/art';
+import { FootMark } from '@/components/foot-mark';
 import { HeroScene } from '@/components/hero-scene';
 import { PaintPanel } from '@/components/paint-panel';
 import { KnowCards } from '@/components/know-cards';
@@ -113,8 +114,49 @@ export default function Landing() {
       </section>
 
       <footer className="l-foot">
-        <span>yDelta</span>
-        <span className="muted">Built on Project 0 · This version runs on sample data</span>
+        <div className="foot-top">
+          <div className="foot-brand">
+            <Brand />
+            <p className="muted">Borrow and lend at a fixed rate. Built on Project 0.</p>
+          </div>
+          <nav className="foot-cols" aria-label="Footer">
+            <FootCol
+              title="Page"
+              links={[
+                ['How it works', '#how'],
+                ['Why yDelta', '#why'],
+                ['Pro', '#pro'],
+                ['What to know', '#know'],
+              ]}
+            />
+            <FootCol
+              title="App"
+              links={[
+                ['Lend', '/app?tab=lend'],
+                ['Borrow', '/app?tab=borrow'],
+                ['Dashboard', '/app?tab=money'],
+                ['All Vaults', '/app?tab=vaults'],
+                ['My Vaults', '/app?tab=mine'],
+                ['Keeper', '/app?tab=keeper'],
+              ]}
+            />
+            <FootCol
+              title="Elsewhere"
+              links={[
+                ['Project 0', 'https://www.0.xyz'],
+                // Placeholders: swap in the real addresses.
+                ['Docs', '#'],
+                ['GitHub', '#'],
+                ['X', '#'],
+              ]}
+            />
+          </nav>
+        </div>
+        <div className="foot-fine">
+          <span>© {new Date().getFullYear()} yDelta</span>
+          <span>This version runs on sample data. No real money.</span>
+        </div>
+        <FootMark />
       </footer>
       <SectionRail />
     </div>
@@ -155,5 +197,27 @@ function HowCard(props: { pic: string; title: string; label: string; steps: stri
         </div>
       </div>
     </article>
+  );
+}
+
+/** One column of footer links. Outside links open in a new tab. */
+function FootCol({ title, links }: { title: string; links: [string, string][] }) {
+  return (
+    <div className="foot-col">
+      <p className="foot-h">{title}</p>
+      <ul>
+        {links.map(([label, href]) => (
+          <li key={label}>
+            {href.startsWith('http') ? (
+              <a href={href} target="_blank" rel="noreferrer">
+                {label}
+              </a>
+            ) : (
+              <Link href={href}>{label}</Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
