@@ -11,21 +11,53 @@ const L = 'rgba(241,241,245,0.78)';
 const F = 'rgba(241,241,245,0.28)';
 const A = '#a797ff';
 
-/** An isometric box: top face centred at (cx, cy), half-width a, height h. */
+type Pt = [number, number];
+
+/** A path through the points with every corner rounded off by up to r. */
+export function roundPath(pts: Pt[], r: number, closed = true) {
+  const n = pts.length;
+  const f = (v: number) => v.toFixed(2);
+  const cut = (a: Pt, b: Pt, d: number): Pt => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const k = Math.min(d, len / 2) / len;
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  };
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const isEnd = !closed && (i === 0 || i === n - 1);
+    if (isEnd) {
+      d += i === 0 ? `M${f(p[0])} ${f(p[1])}` : `L${f(p[0])} ${f(p[1])}`;
+      continue;
+    }
+    const prev = pts[(i - 1 + n) % n];
+    const next = pts[(i + 1) % n];
+    const a = cut(p, prev, r);
+    const b = cut(p, next, r);
+    d += `${d ? 'L' : 'M'}${f(a[0])} ${f(a[1])}Q${f(p[0])} ${f(p[1])} ${f(b[0])} ${f(b[1])}`;
+  }
+  return closed ? `${d}Z` : d;
+}
+
+/** An isometric box with soft corners: top face centred at (cx, cy), half-width a, height h. */
 function Box({ cx, cy, a, h, faint, mark }: { cx: number; cy: number; a: number; h: number; faint?: boolean; mark?: boolean }) {
   const b = a * 0.58;
   const s = faint ? F : L;
-  const top = `M${cx} ${cy - b} L${cx + a} ${cy} L${cx} ${cy + b} L${cx - a} ${cy} Z`;
-  const left = `M${cx - a} ${cy} L${cx - a} ${cy + h} L${cx} ${cy + b + h} L${cx} ${cy + b}`;
-  const right = `M${cx + a} ${cy} L${cx + a} ${cy + h} L${cx} ${cy + b + h}`;
+  const r = Math.max(3, a * 0.14);
+  const T: Pt = [cx, cy - b];
+  const R: Pt = [cx + a, cy];
+  const B: Pt = [cx, cy + b];
+  const Lp: Pt = [cx - a, cy];
+  const down = (p: Pt): Pt => [p[0], p[1] + h];
+  const m = a * 0.18;
   return (
     <g fill="none" stroke={s} strokeWidth={1} strokeLinejoin="round" strokeLinecap="round">
-      <path d={top} fill="rgba(9,9,12,0.9)" className="art-draw" />
-      <path d={left} fill="rgba(17,17,22,0.9)" className="art-draw" />
-      <path d={right} fill="rgba(24,24,31,0.9)" className="art-draw" />
+      <path d={roundPath([Lp, B, down(B), down(Lp)], r)} fill="rgba(17,17,22,0.9)" className="art-draw" />
+      <path d={roundPath([B, R, down(R), down(B)], r)} fill="rgba(24,24,31,0.9)" className="art-draw" />
+      <path d={roundPath([T, R, B, Lp], r)} fill="rgba(9,9,12,0.9)" className="art-draw" />
       {/* the dotted edge along the foot, as in the reference */}
-      <path d={`M${cx - a} ${cy + h} L${cx} ${cy + b + h} L${cx + a} ${cy + h}`} stroke={s} strokeDasharray="1 3" transform="translate(0 4)" />
-      {mark && <path d={`M${cx - a * 0.18} ${cy} L${cx} ${cy - b * 0.18} L${cx + a * 0.18} ${cy} L${cx} ${cy + b * 0.18} Z`} stroke={A} />}
+      <path d={roundPath([down(Lp), down(B), down(R)], r, false)} stroke={s} strokeDasharray="1 3" transform="translate(0 4)" />
+      {mark && <path d={roundPath([[cx - m, cy], [cx, cy - m * 0.58], [cx + m, cy], [cx, cy + m * 0.58]], m * 0.3)} stroke={A} />}
     </g>
   );
 }
@@ -142,7 +174,7 @@ export function Art({ kind, size = 'md', flat }: { kind: ArtKind; size?: 'md' | 
         <>
           <Box cx={92} cy={70} a={32} h={34} />
           <Box cx={156} cy={70} a={32} h={34} mark />
-          <path d="M120 22 l-10 20 h10 l-6 18 l18 -24 h-10 l6 -14 Z" fill="none" stroke={A} strokeWidth={1.3} strokeLinejoin="round" className="art-float" />
+          <path d={roundPath([[120, 22], [110, 42], [120, 42], [114, 60], [132, 36], [122, 36], [128, 22]], 2)} fill="none" stroke={A} strokeWidth={1.3} strokeLinejoin="round" className="art-float" />
         </>
       )}
     </svg>
@@ -151,69 +183,101 @@ export function Art({ kind, size = 'md', flat }: { kind: ArtKind; size?: 'md' | 
 
 export type RoleKind = 'vaults' | 'private' | 'curator' | 'keeper';
 
-/** Flat line drawings for the Pro roles on the landing page: no glow, no rings. */
+/** Flat drawings lying on the floor, in the same isometric view as the boxes. */
+const FLOOR = (cx: number, cy: number) => `matrix(0.866 0.5 -0.866 0.5 ${cx} ${cy})`;
+
+/** A shape lying flat with a little thickness: its outline twice, one under the other. */
+function Slab({ cx, cy, t = 7, children }: { cx: number; cy: number; t?: number; children: React.ReactNode }) {
+  return (
+    <g fill="#0b0b10" stroke={L} strokeWidth={1} strokeLinejoin="round" className="slab">
+      <g transform={FLOOR(cx, cy + t)} stroke={F}>
+        {children}
+      </g>
+      <g transform={FLOOR(cx, cy)}>{children}</g>
+    </g>
+  );
+}
+
+function gearPath(teeth: number, outer: number, inner: number) {
+  const pts: Pt[] = [];
+  for (let i = 0; i < teeth; i++) {
+    const a0 = (i / teeth) * Math.PI * 2;
+    const step = (Math.PI * 2) / teeth;
+    const at = (r: number, a: number): Pt => [r * Math.cos(a), r * Math.sin(a)];
+    pts.push(at(inner, a0), at(outer, a0 + step * 0.15), at(outer, a0 + step * 0.45), at(inner, a0 + step * 0.6));
+  }
+  return roundPath(pts, 2.5);
+}
+
+/** One object per Pro role, drawn in the same thin isometric lines. */
 export function RoleArt({ role }: { role: RoleKind }) {
   return (
-    <svg className="role-art" viewBox="0 0 240 150" role="img" aria-hidden>
-      {role === 'vaults' && (
-        <>
-          {/* lenders' money in on the left, borrowers take it out on the right */}
-          <Stack cx={40} cy={112} n={4} r={15} accent />
-          <Flow d="M54 82 C 70 58, 92 52, 104 62" />
-          <Box cx={120} cy={70} a={30} h={34} mark />
-          <Flow d="M138 92 C 156 108, 178 112, 190 104" />
-          <Stack cx={202} cy={124} n={2} r={13} />
-        </>
-      )}
+    <svg className="role-art" viewBox="45 10 150 124" role="img" aria-hidden>
+      {role === 'vaults' && <Box cx={120} cy={56} a={44} h={50} mark />}
       {role === 'private' && (
-        <>
-          {/* only your money goes in */}
-          <ellipse cx={136} cy={96} rx={70} ry={38} fill="none" stroke="rgba(241,241,245,0.2)" strokeDasharray="1 4" />
-          <Stack cx={56} cy={110} n={5} r={15} accent />
-          <Flow d="M70 72 C 90 46, 118 44, 128 56" />
-          <Box cx={146} cy={70} a={32} h={36} mark />
-        </>
+        // a key, lying flat
+        <Slab cx={120} cy={74}>
+          <circle cx={-40} cy={0} r={22} />
+          <path d={roundPath([[-18, -5], [52, -5], [52, 5], [46, 5], [46, 15], [39, 15], [39, 5], [33, 5], [33, 15], [26, 15], [26, 5], [-18, 5]], 2)} />
+          <circle cx={-40} cy={0} r={7} stroke={A} />
+        </Slab>
       )}
-      {role === 'curator' && (
-        <>
-          {/* many lenders in, a small fee back to you */}
-          <Stack cx={36} cy={124} n={2} r={12} />
-          <Stack cx={70} cy={132} n={3} r={12} />
-          <Stack cx={48} cy={92} n={2} r={12} />
-          <Flow d="M62 84 C 84 62, 112 58, 128 68" />
-          <Flow d="M86 116 C 106 110, 120 104, 130 96" />
-          <Box cx={150} cy={74} a={32} h={36} mark />
-          <Flow d="M168 56 C 182 36, 196 30, 206 34" />
-          <Coin cx={212} cy={30} r={9} t={3} accent cls="art-float" />
-        </>
-      )}
+      {role === 'curator' && <Stack cx={120} cy={104} n={6} r={30} accent />}
       {role === 'keeper' && (
-        <>
-          {/* the jobs that keep it running */}
-          <Box cx={88} cy={78} a={30} h={32} />
-          <Box cx={152} cy={78} a={30} h={32} mark />
-          <path d="M122 22 l-10 20 h10 l-6 18 l18 -24 h-10 l6 -14 Z" fill="none" stroke={A} strokeWidth={1.3} strokeLinejoin="round" className="art-float" />
-          <circle cx={88} cy={44} r={3} fill="none" stroke={L} />
-          <circle cx={152} cy={44} r={3} fill="none" stroke={A} />
-        </>
+        // a gear, lying flat
+        <Slab cx={120} cy={72} t={9}>
+          <path d={gearPath(10, 40, 32)} />
+          <circle cx={0} cy={0} r={11} stroke={A} />
+        </Slab>
       )}
     </svg>
   );
 }
 
-/** The closing call to action's drawing: a test wallet's coins going into Vaults. */
+/** "If you lend": a Vault with a round door. */
+export function KnowVault() {
+  // The door sits on the right face, which leans at the box's angle.
+  return (
+    <svg className="kicon" viewBox="0 0 240 240" aria-hidden>
+      <Box cx={120} cy={84} a={66} h={74} />
+      <g transform="translate(153 140) skewY(-30.1)" fill="none" stroke={L} strokeWidth={1}>
+        <circle r={22} />
+        <circle r={6} stroke={A} className="k-door" />
+        <path d="M0 -6 V-14 M0 6 V14 M-6 0 H-14 M6 0 H14" className="k-door" stroke={A} />
+      </g>
+    </svg>
+  );
+}
+
+/** "If you borrow": an hourglass, the time a loan has before it is due. */
+export function KnowHourglass() {
+  return (
+    <svg className="kicon" viewBox="0 0 240 240" aria-hidden>
+      <Coin cx={120} cy={200} r={54} t={9} />
+      <g fill="none" stroke={L} strokeWidth={1} strokeLinejoin="round">
+        <path d="M84 58 C 84 100, 116 108, 116 128 C 116 148, 84 156, 84 198 M156 58 C 156 100, 124 108, 124 128 C 124 148, 156 156, 156 198" />
+        <path d="M76 52 V196 M164 52 V196" />
+        <path d="M120 22 V44" stroke={F} />
+      </g>
+      <path d="M120 132 V188" fill="none" stroke={A} strokeWidth={1} strokeDasharray="2 5" className="k-sand" />
+      <ellipse cx={120} cy={190} rx={22} ry={8} fill="none" stroke={A} strokeWidth={1} />
+      <Coin cx={120} cy={44} r={54} t={9} />
+    </svg>
+  );
+}
+
+/** The closing call to action's drawing: a test wallet's coins going into a Vault. Kept quiet. */
 export function CtaArt() {
   return (
     <svg className="cta-art" viewBox="0 0 480 190" role="img" aria-hidden>
-      <path d="M240 60 L440 130 L240 200 L40 130 Z" fill="none" stroke="rgba(241,241,245,0.2)" strokeDasharray="1 5" transform="translate(0 -24)" />
-      <Stack cx={92} cy={126} n={5} r={16} accent />
+      <path d={roundPath([[240, 36], [440, 106], [240, 176], [40, 106]], 24)} fill="none" stroke="rgba(241,241,245,0.16)" strokeDasharray="1 5" />
+      <Stack cx={92} cy={126} n={5} r={16} />
       <Stack cx={136} cy={146} n={3} r={16} />
       <Stack cx={150} cy={104} n={2} r={14} />
-      <Stack cx={186} cy={130} n={4} r={14} accent />
-      <Flow d="M204 98 C 236 64, 270 56, 296 70" />
+      <Stack cx={186} cy={130} n={4} r={14} />
+      <path d="M204 98 C 236 64, 270 56, 296 70" fill="none" stroke={F} strokeWidth={1} strokeDasharray="3 4" strokeLinecap="round" />
       <Box cx={324} cy={86} a={40} h={40} mark />
       <Box cx={394} cy={118} a={22} h={22} faint />
-      <Coin cx={262} cy={46} r={9} t={3} accent cls="art-float" />
     </svg>
   );
 }

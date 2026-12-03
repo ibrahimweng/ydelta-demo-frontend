@@ -4362,16 +4362,15 @@ body:has(.landing) {
 }
 
 .kicon {
-  width: min(78%, 300px);
+  width: min(94%, 370px);
   height: auto;
   overflow: visible;
 }
 
-.kicon path,
-.kicon ellipse {
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+/* The landing's line drawings keep one thin line, whatever their size. */
+.kicon *,
+.role-art *,
+.cta-art * {
   vector-effect: non-scaling-stroke;
 }
 
@@ -4655,7 +4654,7 @@ body:has(.landing) {
   top: 0;
   z-index: 6;
   display: none;
-  width: 24px;
+  width: 0;
   height: 100vh;
   pointer-events: none;
 }
@@ -4663,7 +4662,7 @@ body:has(.landing) {
 .rail button {
   position: absolute;
   top: 0;
-  left: 0;
+  right: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -4676,7 +4675,6 @@ body:has(.landing) {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
-  writing-mode: vertical-rl;
   cursor: pointer;
   pointer-events: auto;
   transition: color 200ms var(--ease);
@@ -5037,4 +5035,37 @@ body:has(.landing) {
 
 .howc-cta:hover .glyph {
   transform: translateX(3px);
+}
+
+/* Hover on the What to know cards: the sand runs. */
+.kcard:hover .k-sand,
+.kcard:focus-visible .k-sand {
+  animation: k-flow 1.6s linear infinite;
+}
+
+/* The closing drawing stays in the background: the words lead. */
+.cta-art {
+  opacity: 0.45;
+}
+
+.role-art {
+  max-width: 230px;
+}
+
+/* What to know: both cards turn the same dark purple on hover, with no outline. */
+.kcard-borrow {
+  --tone: 167, 151, 255;
+}
+
+.kcard:hover,
+.kcard:focus-visible {
+  border-color: transparent;
+  background: color-mix(in srgb, rgb(167, 151, 255) 11%, #0b0b10);
+}
+
+@media (hover: none) {
+  .kcard {
+    border-color: transparent;
+    background: color-mix(in srgb, rgb(167, 151, 255) 9%, #0b0b10);
+  }
 }

@@ -2,8 +2,6 @@
 
 import { useEffect, useRef } from 'react';
 
-const DROPS = 24;
-
 const VERT = `
 attribute vec2 pos;
 varying vec2 uv;
@@ -12,19 +10,17 @@ void main() {
   gl_Position = vec4(pos, 0.0, 1.0);
 }`;
 
-// The painting, seen through water. Moving the pointer drops ripples that
-// spread and fade; right around the pointer the paint swirls like liquid;
-// and the whole surface drifts very slowly even at rest. The wave slopes
-// catch a little light.
+// The painting under a soft lens: around the pointer it swells a little and
+// is drawn along the way the pointer moves, then settles back. Smooth, with
+// no ripples or noise.
 const FRAG = `
 precision mediump float;
 uniform sampler2D img;
 uniform vec2 res;
 uniform vec2 imgSize;
-uniform float time;
 uniform vec2 mouse;
+uniform vec2 vel;
 uniform float hover;
-uniform vec3 drops[${DROPS}];
 varying vec2 uv;
 
 vec2 cover(vec2 t) {
@@ -36,35 +32,16 @@ vec2 cover(vec2 t) {
 
 void main() {
   vec2 p = vec2(uv.x, 1.0 - uv.y) * res;
-  vec2 off = vec2(0.0);
-  float light = 0.0;
-  for (int i = 0; i < ${DROPS}; i++) {
-    vec3 d = drops[i];
-    if (d.z < 0.0) continue;
-    float age = time - d.z;
-    if (age < 0.0 || age > 3.2) continue;
-    vec2 v = p - d.xy;
-    float dist = length(v);
-    float r = age * 190.0;
-    float band = exp(-pow((dist - r) / 46.0, 2.0)) * exp(-age * 1.25);
-    float wave = sin((dist - r) * 0.11) * band;
-    vec2 dir = dist > 0.001 ? v / dist : vec2(0.0);
-    off += dir * wave * 22.0;
-    light += wave;
-  }
   vec2 m = p - mouse;
-  float near = hover * exp(-dot(m, m) / (2.0 * 150.0 * 150.0));
-  off += vec2(sin(p.y * 0.022 + time * 2.2), cos(p.x * 0.02 + time * 1.8)) * 26.0 * near;
-  off += vec2(sin(p.y * 0.006 + time * 0.35), cos(p.x * 0.005 + time * 0.3)) * 3.0;
-  vec2 q = cover((p + off) / res);
-  vec3 col = texture2D(img, q).rgb;
-  col += light * 0.09 + near * 0.025;
-  gl_FragColor = vec4(col, 1.0);
+  float r = 0.28 * max(res.x, res.y);
+  float g = hover * exp(-dot(m, m) / (2.0 * r * r));
+  vec2 off = -m * 0.32 * g - vel * 2.6 * g;
+  gl_FragColor = vec4(texture2D(img, cover((p + off) / res)).rgb, 1.0);
 }`;
 
 /**
- * A painted panel that moves like water under the pointer, drawn with WebGL.
- * Without WebGL, or with reduced motion, it shows the painting still.
+ * A painted panel whose painting swells and drifts softly around the pointer,
+ * drawn with WebGL. Without WebGL, or with reduced motion, it stays still.
  */
 export function PaintPanel({ src, className, children }: { src: string; className?: string; children?: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -104,16 +81,11 @@ export function PaintPanel({ src, className, children }: { src: string; classNam
     const u = (n: string) => gl.getUniformLocation(prog, n);
     const uRes = u('res');
     const uImg = u('imgSize');
-    const uTime = u('time');
     const uMouse = u('mouse');
+    const uVel = u('vel');
     const uHover = u('hover');
-    const uDrops = u('drops');
 
-    const drops = new Float32Array(DROPS * 3).fill(-1);
-    let next = 0;
-    const t0 = performance.now();
-    const now = () => (performance.now() - t0) / 1000;
-    const mouse = { x: -999, y: -999, tx: -999, ty: -999, h: 0, th: 0, lx: -999, ly: -999 };
+    const mouse = { x: 0, y: 0, tx: 0, ty: 0, h: 0, th: 0, vx: 0, vy: 0 };
     let ready = false;
     let visible = true;
     let raf = 0;
@@ -150,16 +122,21 @@ export function PaintPanel({ src, className, children }: { src: string; classNam
     const frame = () => {
       raf = 0;
       if (!ready || !visible) return;
-      mouse.x += (mouse.tx - mouse.x) * 0.18;
-      mouse.y += (mouse.ty - mouse.y) * 0.18;
-      mouse.h += (mouse.th - mouse.h) * 0.06;
+      const px = mouse.x;
+      const py = mouse.y;
+      mouse.x += (mouse.tx - mouse.x) * 0.1;
+      mouse.y += (mouse.ty - mouse.y) * 0.1;
+      mouse.vx += (mouse.x - px - mouse.vx) * 0.15;
+      mouse.vy += (mouse.y - py - mouse.vy) * 0.15;
+      mouse.h += (mouse.th - mouse.h) * 0.05;
       gl.uniform2f(uRes, w, h);
-      gl.uniform1f(uTime, now());
       gl.uniform2f(uMouse, mouse.x, mouse.y);
+      gl.uniform2f(uVel, mouse.vx, mouse.vy);
       gl.uniform1f(uHover, mouse.h);
-      gl.uniform3fv(uDrops, drops);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      raf = requestAnimationFrame(frame);
+      // Keep drawing only while something is still settling.
+      const settling = Math.abs(mouse.tx - mouse.x) + Math.abs(mouse.ty - mouse.y) + Math.abs(mouse.vx) + Math.abs(mouse.vy) > 0.05 || Math.abs(mouse.th - mouse.h) > 0.003;
+      raf = settling ? requestAnimationFrame(frame) : 0;
     };
     const start = () => {
       if (!raf) raf = requestAnimationFrame(frame);
@@ -176,17 +153,11 @@ export function PaintPanel({ src, className, children }: { src: string; classNam
       mouse.tx = x;
       mouse.ty = y;
       mouse.th = 1;
-      if (Math.hypot(x - mouse.lx, y - mouse.ly) > 26) {
-        drops[next * 3] = x;
-        drops[next * 3 + 1] = y;
-        drops[next * 3 + 2] = now();
-        next = (next + 1) % DROPS;
-        mouse.lx = x;
-        mouse.ly = y;
-      }
+      start();
     };
     const leave = () => {
       mouse.th = 0;
+      start();
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerleave', leave);

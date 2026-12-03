@@ -3,18 +3,18 @@
 import { useEffect, useRef, useState } from 'react';
 
 const SECTIONS = [
-  { id: 'how', label: 'The basics' },
-  { id: 'why', label: 'Why yDelta' },
+  { id: 'how', label: 'Basics' },
+  { id: 'why', label: 'Why' },
   { id: 'pro', label: 'Pro' },
-  { id: 'know', label: 'Before you start' },
+  { id: 'know', label: 'Know' },
 ];
 
 const TOP = 40;
-const GAP = 18;
+const GAP = 10;
 
 /**
- * The section tags, in the margin to the right of the page's right guide
- * line, set to read top to bottom. Each rides beside its section's title,
+ * The section tags, in the margin to the left of the page's left guide
+ * line, reading normally. Each rides beside its section's title,
  * sticks near the top once you scroll past it, and the next one stacks under
  * it, so by the footer all of them are there to jump back to. Wide screens
  * only; on smaller ones each tag sits above its title instead.
@@ -31,7 +31,7 @@ export function SectionRail() {
       const el = rail.current;
       const page = document.querySelector('.landing');
       if (!el || !page || window.innerWidth < 1300) return;
-      el.style.left = `${page.getBoundingClientRect().right + 14}px`;
+      el.style.left = `${page.getBoundingClientRect().left - 16}px`;
       let stack = TOP;
       let active = -1;
       SECTIONS.forEach((s, i) => {
