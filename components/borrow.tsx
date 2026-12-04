@@ -7,7 +7,7 @@ import { ANY_RATE, COLLATERALS, LOAN_ASSETS, YOU, bestMaxLtv, borrowOptions, def
 import { day, inDays, money, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Glyph } from './glyph';
-import { AmountField, Coin, Confirm, Hint, Line, trim, unit } from './ui';
+import { AmountField, Coin, Confirm, Hint, Line, trim, unit, type Done } from './ui';
 
 /** What a new loan starts at: half of what you put up, well inside every Vault's limit. */
 const START_LTV = 0.5;
@@ -31,7 +31,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
   const [collEdited, setCollEdited] = useState(false);
   const [due, setDue] = useState<number | null>(null);
   const [asking, setAsking] = useState(false);
-  const [doneText, setDoneText] = useState('');
+  const [doneInfo, setDoneInfo] = useState<Done>({ title: 'Borrowed' });
 
   const amount = parseAmount(amountText);
   const price = (a: MarketId) => s.prices[a];
@@ -226,10 +226,19 @@ function NewLoan({ onDone }: { onDone: () => void }) {
           confirm={`Borrow ${money(amount, asset)}`}
           onClose={() => setAsking(false)}
           onConfirm={() => {
-            setDoneText(`${money(option.receive, asset)} is in your wallet at ${pct(option.rate)}, fixed until ${day(option.due)}.`);
+            setDoneInfo({
+              title: 'Borrowed',
+              amount: money(option.receive, asset),
+              text: 'In your wallet now',
+              rows: [
+                { label: 'Fixed rate', value: `${pct(option.rate)} a year` },
+                { label: 'Repay', value: `${money(option.repay, asset)} by ${weekday(option.due)}` },
+                { label: 'Locked', value: money(collateral, market) },
+              ],
+            });
             return act((st) => take(st, market, YOU, amount, ANY_RATE, collateral, { asset, due: option.due }));
           }}
-          done={{ title: 'Borrowed', text: doneText }}
+          done={doneInfo}
           doneAction={{ label: 'See it in Dashboard', run: onDone }}
         >
           <Line label={<><Glyph name="percent" size={15} /> Fixed rate</>} value={`${pct(option.rate)} a year`} tone="pos" />
@@ -253,7 +262,7 @@ function FixRate({ onDone }: { onDone: () => void }) {
   const liveOptions = useMemo(() => fixOptions(s), [s]);
   const [open, setOpen] = useState(false);
   const [due, setDue] = useState<number | null>(null);
-  const [doneText, setDoneText] = useState('');
+  const [doneInfo, setDoneInfo] = useState<Done>({ title: 'Rate fixed' });
   // Once fixed, the Project 0 loan is gone: the popup keeps what it showed until it closes.
   const kept = useRef<{ loan: NonNullable<typeof live>; options: typeof liveOptions } | null>(null);
   if (live && liveOptions.length) kept.current = { loan: live, options: liveOptions };
@@ -289,10 +298,18 @@ function FixRate({ onDone }: { onDone: () => void }) {
           confirm={`Fix ${money(loan.debt, loan.asset)} at ${pct(pick.rate)}`}
           onClose={() => setOpen(false)}
           onConfirm={() => {
-            setDoneText(`Your ${money(loan.debt, loan.asset)} loan is at ${pct(pick.rate)} until ${day(pick.due)}. It won’t move.`);
+            setDoneInfo({
+              title: 'Rate fixed',
+              amount: pct(pick.rate),
+              text: `Until ${weekday(pick.due)}`,
+              rows: [
+                { label: 'Loan', value: money(loan.debt, loan.asset) },
+                { label: 'Was', value: `${pct(loan.rate)}, moving` },
+              ],
+            });
             return act((st) => convert(st, loan.market, YOU, loan.debt, ANY_RATE, loan.collateral, pick.due));
           }}
-          done={{ title: 'Rate fixed', text: doneText }}
+          done={doneInfo}
           doneAction={{ label: 'See it in Dashboard', run: onDone }}
         >
           <p className="dialog-label">

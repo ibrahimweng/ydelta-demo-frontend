@@ -18,7 +18,7 @@ const INK = 'rgba(241,241,245,0.8)';
 const DIM = 'rgba(241,241,245,0.3)';
 const ACCENT = '167,151,255';
 const PANEL = '#101015';
-const BG = '#09090c';
+const BG = '#100f0f';
 
 /** The rounds: where each starts and ends along the floor, and its label. */
 const ROUNDS = [

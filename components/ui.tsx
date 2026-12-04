@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { AssetId } from '@/lib/sim/types.ts';
 import { UNIT } from '@/lib/sim/engine.ts';
 import { useStore } from './store';
-import { Art, type ArtKind } from './art';
+import type { ArtKind } from './art';
+import { ActionArt } from './action-art';
 import { Glyph } from './glyph';
 
 const COIN: Record<AssetId, { mark: string; bg: string; fg: string }> = {
@@ -119,6 +120,17 @@ export function Line({ label, value, strong, tone }: { label: React.ReactNode; v
   );
 }
 
+/** What the done view shows: what you did, the figure that matters, and the facts behind it. */
+export interface Done {
+  title: string;
+  /** The one figure, shown largest. */
+  amount?: React.ReactNode;
+  /** One short line under the figure. */
+  text?: React.ReactNode;
+  /** The facts, as label and value. */
+  rows?: { label: React.ReactNode; value: React.ReactNode }[];
+}
+
 /** The one popup: shows what is about to happen, asks, and then says it is done. */
 export function Confirm({
   title,
@@ -140,7 +152,7 @@ export function Confirm({
   art?: ArtKind;
   /** The one figure that matters, shown large under the title. */
   big?: React.ReactNode;
-  done?: { title: string; text: React.ReactNode };
+  done?: Done;
   doneAction?: { label: string; run: () => void };
 }) {
   const ok = useRef<HTMLButtonElement>(null);
@@ -157,12 +169,7 @@ export function Confirm({
       <div className={`dialog${phase === 'done' ? ' dialog-done' : ''}`} role="dialog" aria-modal="true" aria-labelledby="confirm-title">
         {art && (
           <div className="dialog-art">
-            <Art kind={art} flat />
-            {phase === 'done' && (
-              <span className="dialog-check" aria-hidden>
-                <Glyph name="check" size={22} />
-              </span>
-            )}
+            <ActionArt kind={art} done={phase === 'done'} />
           </div>
         )}
         {phase === 'ask' ? (
@@ -192,33 +199,37 @@ export function Confirm({
           </>
         ) : (
           <>
-            <div className="dialog-head">
+            <div className="dialog-head dialog-head-done">
               <h2 id="confirm-title">{done!.title}</h2>
-              <p className="dialog-done-text">{done!.text}</p>
+              {done!.amount && <p className="dialog-amount">{done!.amount}</p>}
+              {done!.text && <p className="dialog-done-text">{done!.text}</p>}
             </div>
-            {art && art !== 'repay' && (
-              <p className="dialog-hint">
-                <Glyph name="clock" size={15} /> Open Test mode at the top to move the clock and watch it change.
-              </p>
+            {done!.rows && done!.rows.length > 0 && (
+              <dl className="dialog-facts">
+                {done!.rows.map((r, i) => (
+                  <div key={i}>
+                    <dt>{r.label}</dt>
+                    <dd>{r.value}</dd>
+                  </div>
+                ))}
+              </dl>
             )}
-            <div className="dialog-actions">
-              {doneAction ? (
+            <div className="dialog-done-actions">
+              <button ref={ok} type="button" className="btn btn-primary" onClick={onClose}>
+                Done
+              </button>
+              {doneAction && (
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn-link"
                   onClick={() => {
                     onClose();
                     doneAction.run();
                   }}
                 >
-                  {doneAction.label}
+                  {doneAction.label} <Glyph name="arrow-right" size={14} />
                 </button>
-              ) : (
-                <span />
               )}
-              <button ref={ok} type="button" className="btn btn-primary" onClick={onClose}>
-                Done
-              </button>
             </div>
           </>
         )}

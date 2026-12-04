@@ -142,7 +142,7 @@ export function SpaceBg({ anchor, grid }: { anchor: string; grid?: boolean }) {
           const y = cy + ex * Math.sin(o.rot) + ey * Math.cos(o.rot);
           // Nearer (lower) on the orbit reads a little brighter.
           const near = 0.45 + 0.55 * ((Math.sin(ang) + 1) / 2);
-          c.fillStyle = '#09090c';
+          c.fillStyle = '#100f0f';
           if (shape === 'coin') {
             c.strokeStyle = `rgba(167,151,255,${0.75 * near})`;
             c.beginPath();

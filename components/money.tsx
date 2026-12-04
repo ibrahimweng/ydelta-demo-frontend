@@ -523,12 +523,12 @@ export function Money({
             <Tile label={w("putUp")} value={usd(data.putUp)} icon="lock" />
             <Tile
               label={w("avgRate")}
-              value={data.owed ? pct(data.avgPay) : "—"}
+              value={data.owed ? pct(data.avgPay) : "–"}
               icon="percent"
             />
             <Tile
               label={w("next")}
-              value={nextLoan ? day(nextLoan.loan.due) : "—"}
+              value={nextLoan ? day(nextLoan.loan.due) : "–"}
               icon="calendar-clock"
               sub={nextLoan ? inDays(nextLoan.loan.due, s.now) : undefined}
             />
@@ -566,7 +566,7 @@ export function Money({
             />
             <Tile
               label={w("avgEarn")}
-              value={data.lent ? pct(data.avgEarn) : "—"}
+              value={data.lent ? pct(data.avgEarn) : "–"}
               icon="percent"
               tone={data.lent ? "pos" : undefined}
             />
@@ -952,13 +952,10 @@ function DepositCard({ d }: { d: Deposit }) {
             return ok;
           }}
           done={{
-            title: "Asked",
-            text: (
-              <>
-                You&apos;re paid as loans are repaid, by {moment(payBy)} at the
-                latest.
-              </>
-            ),
+            title: "Asked to take out",
+            amount: money(Math.min(amount, free), d.asset),
+            text: "Paid as loans are repaid",
+            rows: [{ label: "Paid by", value: moment(payBy) }],
           }}
         >
           <Line
@@ -1031,9 +1028,9 @@ function RepayButton({
           onConfirm={() => act((st) => repay(st, YOU, loan.id, l.owed + 1e-6))}
           done={{
             title: "Repaid",
-            text: (
-              <>{money(loan.collateral, loan.market)} is back in your wallet.</>
-            ),
+            amount: money(l.owed, asset),
+            text: "Loan closed",
+            rows: [{ label: "Back in your wallet", value: money(loan.collateral, loan.market) }],
           }}
         >
           <Line

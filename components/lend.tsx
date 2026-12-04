@@ -7,7 +7,7 @@ import { LOAN_ASSETS, YOU, earnedBy, lendChoices, paidByIfAskedNow, walletOf } f
 import { day, dollarsShort, inDays, money, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Glyph } from './glyph';
-import { AmountField, Coin, Confirm, Hint, Line, trim, unit } from './ui';
+import { AmountField, Coin, Confirm, Hint, Line, trim, unit, type Done } from './ui';
 
 const START_AMOUNT: Record<AssetId, number> = { USDC: 1000, SOL: 10, BTC: 0.01, JITOSOL: 5 };
 
@@ -25,7 +25,7 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
   const [vaultId, setVaultId] = useState<string | null>(intent?.vaultId ?? null);
   const [amountText, setAmountText] = useState(trim(Math.min(START_AMOUNT[intent?.asset ?? 'USDC'], walletOf(s, intent?.asset ?? 'USDC'))));
   const [asking, setAsking] = useState(false);
-  const [doneText, setDoneText] = useState('');
+  const [doneInfo, setDoneInfo] = useState<Done>({ title: 'Lent' });
   const [showWhere, setShowWhere] = useState(false);
 
   const terms = useMemo(() => lendChoices(s, asset), [s, asset]);
@@ -211,10 +211,19 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
           onClose={() => setAsking(false)}
           onConfirm={() => {
             // What the done view says, as it was when you confirmed.
-            setDoneText(`${money(amount, asset)} is earning about ${pct(choice.apr)} a year in ${choice.vault.name}.`);
+            setDoneInfo({
+              title: 'Lent',
+              amount: money(amount, asset),
+              text: `Earning about ${pct(choice.apr)} a year`,
+              rows: [
+                { label: 'Vault', value: choice.vault.name },
+                { label: `By ${day(choice.ends)}`, value: `about +${money(earned, asset)}` },
+                { label: 'Take it out', value: `any time, paid by ${day(payBy)}` },
+              ],
+            });
             return act((st) => deposit(st, choice.vault.id, YOU, amount));
           }}
-          done={{ title: 'Lent', text: doneText }}
+          done={doneInfo}
           doneAction={{ label: 'See it in Dashboard', run: onDone }}
         >
           <Line label={<><Glyph name="vault" size={15} /> Into</>} value={choice.vault.name} />

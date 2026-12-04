@@ -189,7 +189,7 @@ const FLOOR = (cx: number, cy: number) => `matrix(0.866 0.5 -0.866 0.5 ${cx} ${c
 /** A shape lying flat with a little thickness: its outline twice, one under the other. */
 function Slab({ cx, cy, t = 7, children }: { cx: number; cy: number; t?: number; children: React.ReactNode }) {
   return (
-    <g fill="#0b0b10" stroke={L} strokeWidth={1} strokeLinejoin="round" className="slab">
+    <g fill="#121111" stroke={L} strokeWidth={1} strokeLinejoin="round" className="slab">
       <g transform={FLOOR(cx, cy + t)} stroke={F}>
         {children}
       </g>

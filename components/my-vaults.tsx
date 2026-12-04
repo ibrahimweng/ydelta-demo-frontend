@@ -220,7 +220,7 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
             created.current = ok;
             return ok;
           }}
-          done={{ title: 'Vault created', text: 'Put money in so it can start lending.' }}
+          done={{ title: 'Vault created', amount: unit(asset), text: `${termDays}-day rounds`, rows: [{ label: 'Next', value: 'Put money in to start lending' }] }}
         >
           <Line label={<><Glyph name={kind === 'private' ? 'user' : 'users'} size={15} /> Whose money</>} value={kind === 'private' ? 'Just yours' : 'Open to others'} />
           <Line label={<><Glyph name="percent" size={15} /> Borrowers pay from</>} value={`${pct(borrowFrom)} a year`} tone="pos" />
@@ -315,7 +315,7 @@ function VaultCard({ v }: { v: MyVault }) {
           confirm={`Put in ${money(amount, asset)}`}
           onClose={() => setAsking(false)}
           onConfirm={() => act((st) => deposit(st, vault.id, YOU, amount))}
-          done={{ title: 'In your Vault', text: 'It earns while it waits, and lends at your rate when a borrower takes it.' }}
+          done={{ title: 'Put in', amount: money(amount, asset), text: 'Lends at your rate', rows: [{ label: 'Vault', value: vault.name }] }}
         >
           <Line label={<><Glyph name="vault" size={15} /> Into</>} value={vault.name} />
           <Line label={<><Glyph name="percent" size={15} /> Waiting money earns</>} value={vault.idleVenue === 'cash' ? 'nothing (parked)' : pct(s.banks.find((b) => b.id === vault.bankId)!.rate)} />
