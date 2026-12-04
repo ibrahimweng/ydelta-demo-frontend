@@ -151,12 +151,7 @@ export function Confirm({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, phase]);
-  // The done view goes on its own after a moment.
-  useEffect(() => {
-    if (phase !== 'done') return;
-    const t = window.setTimeout(onClose, 4200);
-    return () => window.clearTimeout(t);
-  }, [phase, onClose]);
+  // The done view stays until it is closed: nothing disappears on its own.
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`dialog${phase === 'done' ? ' dialog-done' : ''}`} role="dialog" aria-modal="true" aria-labelledby="confirm-title">

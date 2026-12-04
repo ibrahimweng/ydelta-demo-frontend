@@ -198,7 +198,7 @@ function Spotlight({
   const pad = 8;
   const phone = typeof window !== 'undefined' && window.innerWidth < 640;
   let style: React.CSSProperties = {};
-  const isDialog = !!step.target && step.target.startsWith('.dialog');
+  const isDialog = !!step.target && (step.target.startsWith('.dialog') || step.target === '.kit');
   if (rect && !phone && isDialog) {
     // Beside the popup, so nothing in it is covered.
     const w = 300;

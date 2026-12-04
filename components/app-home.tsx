@@ -22,6 +22,10 @@ import { AllVaults } from './vaults';
 
 const MODE = 'ydelta-mode-v1';
 
+/** The demo account's wallet address, shown the way a connected Solana wallet is. */
+const ADDRESS = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+
 const TAB_ICON: Record<Tab, GlyphName> = {
   lend: 'arrow-up-right',
   borrow: 'arrow-down-left',
@@ -86,13 +90,15 @@ function Home() {
 
   return (
     <TourProvider setTab={setTab}>
-      <KitProvider>
+      <KitProvider goTab={setTab}>
       <div className="app">
         <header className="topbar">
-          <div className={`topbar-in${pro ? ' topbar-pro' : ''}`}>
+          <div className="topbar-in">
             <div className="topbar-left">
               <Brand />
               <KitPill />
+            </div>
+            <div className="topbar-right">
               <div className="mode" role="radiogroup" aria-label="Mode">
                 <button type="button" role="radio" aria-checked={!pro} onClick={() => switchPro(false)}>
                   Simple
@@ -101,7 +107,10 @@ function Home() {
                   Pro
                 </button>
               </div>
+              <Wallet />
             </div>
+          </div>
+          <div className="subnav">
             <nav className="tabs" aria-label="App">
               {tabs.map((t) => (
                 <button key={t.id} type="button" className="tab" aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
@@ -111,9 +120,6 @@ function Home() {
                 </button>
               ))}
             </nav>
-            <div className="topbar-right">
-              <Wallet />
-            </div>
           </div>
         </header>
 
@@ -172,13 +178,23 @@ function Wallet() {
   const w = s.wallets.you ?? {};
   return (
     <div className="wallet" ref={box}>
-      <button type="button" className="wallet-btn" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
-        <Glyph name="wallet" size={16} />
-        {money(walletDollars(s), 'USDC', { cents: false })}
+      <button type="button" className="wallet-btn wallet-connected" aria-expanded={open} onClick={() => setOpen((x) => !x)} aria-label={`Wallet ${ADDRESS}, ${money(walletDollars(s), 'USDC', { cents: false })}`}>
+        <span className="wallet-addr">
+          <span className="wallet-live" aria-hidden />
+          {short(ADDRESS)}
+        </span>
+        <span className="wallet-bal">{money(walletDollars(s), 'USDC', { cents: false })}</span>
       </button>
       <WalletPing />
       {open && (
         <div className="wallet-menu">
+          <div className="wallet-id">
+            <span className="wallet-live" aria-hidden />
+            <span>
+              <strong>{short(ADDRESS)}</strong>
+              <span className="muted small">Solana · connected</span>
+            </span>
+          </div>
           {(Object.keys(w) as AssetId[]).map((a) => (
             <div key={a} className="wallet-row">
               <Coin asset={a} size={18} />
