@@ -1,46 +1,24 @@
-'use client';
-
-import { useEffect, useRef, useState } from 'react';
-
 /**
- * The footer's huge yDelta: its true letter shapes stretched to the full
- * width of the screen (never squashed), drawn as one thin clean outline,
- * fading out downward and running off the bottom of the page.
- * The view box is fitted to the word once the font has loaded.
+ * The footer's huge yDelta, as one clean outline (the letters of Inter Medium
+ * with their overlaps merged, so there are no stray inner lines). It spans
+ * the screen edge to edge in its true proportions, is drawn with a 1px line
+ * like the page's guide lines, fades out downward and runs off the bottom of
+ * the page, so only the top half of the letters shows. On hover, short bright
+ * dashes flow slowly along the outline.
  */
+const D = 'M133 402 187 223 212 229Q269 244 314.5 237.0Q360 230 393.5 194.5Q427 159 447 87L471 5L46 -1118H284L505 -483Q542 -377 567 -272Q576 -231 586 -190Q597 -231 608 -273Q634 -378 671 -483L896 -1118H1132L646 155Q612 245 562.5 305.0Q513 365 445.0 395.5Q377 426 287 426Q235 426 194.0 418.5Q153 411 133 402ZM1734.84 0H1250.84V-1490H1749.84Q1969.84 -1490 2126.84 -1401.0Q2283.84 -1312 2367.84 -1145.5Q2451.84 -979 2451.84 -747Q2451.84 -514 2367.34 -347.0Q2282.84 -180 2122.34 -90.0Q1961.84 0 1734.84 0ZM1478.84 -200H1722.84Q1891.84 -200 2003.8400000000001 -263.0Q2115.84 -326 2171.84 -448.5Q2227.84 -571 2227.84 -747Q2227.84 -922 2172.34 -1043.0Q2116.84 -1164 2007.3400000000001 -1227.0Q1897.84 -1290 1734.84 -1290H1478.84ZM3101.68 23Q2936.68 23 2816.68 -48.0Q2696.68 -119 2632.18 -248.0Q2567.68 -377 2567.68 -551Q2567.68 -723 2631.18 -854.0Q2694.68 -985 2810.68 -1058.5Q2926.68 -1132 3082.68 -1132Q3178.68 -1132 3267.68 -1100.5Q3356.68 -1069 3427.68 -1002.0Q3498.68 -935 3540.18 -828.5Q3581.68 -722 3581.68 -570V-492H2788.68Q2792.68 -391 2828.68 -320Q2867.68 -240 2938.68 -199.5Q3009.68 -159 3103.68 -159Q3165.68 -159 3215.68 -176.5Q3265.68 -194 3302.18 -229.5Q3338.68 -265 3357.68 -317L3564.68 -268Q3537.68 -182 3474.18 -116.0Q3410.68 -50 3316.18 -13.5Q3221.68 23 3101.68 23ZM2789.68 -656H3363.68Q3356.68 -726 3333.68 -784Q3301.68 -862 3239.18 -906.0Q3176.68 -950 3082.68 -950Q2989.68 -950 2923.68 -905.0Q2857.68 -860 2823.68 -787Q2794.68 -726 2789.68 -656ZM3950.5199999999995 -1490V0H3730.5199999999995V-1490ZM4632.36 -1118V-939H4409.36V-302Q4409.36 -235 4437.86 -203.5Q4466.36 -172 4531.36 -172Q4548.36 -172 4576.36 -176.0Q4604.36 -180 4624.36 -184L4663.36 -8Q4628.36 4 4588.36 9.5Q4548.36 15 4509.36 15Q4357.36 15 4273.36 -63.5Q4189.36 -142 4189.36 -284V-939H4026.3599999999997V-1118H4189.36V-1384H4409.36V-1118ZM5072.2 25Q4966.2 25 4880.2 -14.5Q4794.2 -54 4744.2 -130.0Q4694.2 -206 4694.2 -316Q4694.2 -411 4730.7 -472.0Q4767.2 -533 4829.7 -569.0Q4892.2 -605 4968.7 -623.0Q5045.2 -641 5124.2 -650Q5223.2 -662 5285.2 -669.5Q5347.2 -677 5376.7 -694.5Q5406.2 -712 5406.2 -751V-757Q5406.2 -820 5382.2 -863.0Q5358.2 -906 5310.7 -929.5Q5263.2 -953 5192.2 -953Q5119.2 -953 5066.7 -930.5Q5014.2 -908 4981.7 -873.0Q4949.2 -838 4933.2 -800L4726.2 -854Q4764.2 -954 4835.2 -1015.0Q4906.2 -1076 4998.2 -1104.0Q5090.2 -1132 5188.2 -1132Q5256.2 -1132 5332.2 -1116.0Q5408.2 -1100 5475.2 -1058.0Q5542.2 -1016 5584.2 -940.0Q5626.2 -864 5626.2 -742V0H5413.2V-153H5402.2Q5380.2 -110 5337.2 -69.0Q5294.2 -28 5228.7 -1.5Q5163.2 25 5072.2 25ZM5121.2 -152Q5211.2 -152 5275.2 -187.0Q5339.2 -222 5373.2 -280.0Q5407.2 -338 5407.2 -403V-546Q5395.2 -534 5361.7 -524.5Q5328.2 -515 5285.2 -507.5Q5242.2 -500 5202.2 -495.0Q5162.2 -490 5136.2 -487Q5074.2 -479 5022.7 -460.0Q4971.2 -441 4940.7 -406.0Q4910.2 -371 4910.2 -313Q4910.2 -260 4937.7 -224.0Q4965.2 -188 5012.2 -170.0Q5059.2 -152 5121.2 -152Z';
+
+// The word's bounds in font units: x from 46 to 5626; the letters' tops at -1490, baseline at 0.
+const X0 = 0;
+const W = 5672;
+const TOP = -1530;
+const SHOW = 800;
+
 export function FootMark() {
-  const text = useRef<SVGTextElement>(null);
-  const [box, setBox] = useState('0 20 1000 190');
-
-  useEffect(() => {
-    let gone = false;
-    const fit = () => {
-      const t = text.current;
-      if (!t || gone) return;
-      const b = t.getBBox();
-      // Show the letters from just above their tops down to about three quarters
-      // of their height; the rest runs off the page.
-      const top = b.y + b.height * 0.12;
-      setBox(`${b.x.toFixed(1)} ${top.toFixed(1)} ${b.width.toFixed(1)} ${(b.height * 0.66).toFixed(1)}`);
-    };
-    document.fonts?.ready.then(fit) ?? fit();
-    return () => {
-      gone = true;
-    };
-  }, []);
-
   return (
-    <svg className="foot-mark" viewBox={box} preserveAspectRatio="xMidYMin meet" aria-hidden>
-      {/* A clean outline: the filled letters grown by a hair, minus the letters themselves. */}
-      <filter id="foot-outline" x="-2%" y="-2%" width="104%" height="104%">
-        <feMorphology in="SourceAlpha" operator="dilate" radius="0.9" result="grown" />
-        <feComposite in="grown" in2="SourceAlpha" operator="out" result="ring" />
-        <feFlood floodColor="rgb(241,241,245)" floodOpacity="0.32" />
-        <feComposite in2="ring" operator="in" />
-      </filter>
-      <text ref={text} x="0" y="200" filter="url(#foot-outline)">
-        yDelta
-      </text>
+    <svg className="foot-mark" viewBox={`${X0} ${TOP} ${W} ${SHOW}`} preserveAspectRatio="xMidYMin meet" aria-hidden>
+      <path d={D} className="foot-mark-line" />
+      <path d={D} className="foot-mark-run" pathLength={1000} />
     </svg>
   );
 }
