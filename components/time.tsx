@@ -17,7 +17,7 @@ interface Mark {
 }
 
 /** The dates worth stopping at: yours only. */
-function marksOf(s: State): Mark[] {
+export function marksOf(s: State): Mark[] {
   const out: Mark[] = [];
   for (const l of myLoans(s)) {
     if (!l.overdue) out.push({ t: l.loan.due, label: 'Loan due', icon: 'calendar-clock' });

@@ -7,6 +7,9 @@ import { advanceTo } from '@/lib/sim/engine.ts';
 
 /** Bump when the saved shape changes, so an old save is not read into a new app. */
 const KEY = 'ydelta-test-v1';
+/** The test as it was just before each clock move, so the clock can go back. */
+const PAST = 'ydelta-test-past-v1';
+const KEEP = 40;
 
 export interface Toast {
   id: number;
@@ -50,6 +53,10 @@ interface Store {
   /** Runs one engine action. On success the new state is kept and saved. */
   act: (run: (s: State) => Result, done?: Omit<Toast, 'id' | 'tone'>) => boolean;
   reset: () => void;
+  /** The earliest moment the clock can go back to: where this test started. */
+  earliest: number;
+  /** Takes the test back to `t`, a moment it has already been through. Anything done after it is undone. */
+  rewind: (t: number) => State | null;
   toast: Toast | null;
   say: (t: Omit<Toast, 'id'>) => void;
   dismiss: () => void;
@@ -63,6 +70,23 @@ function load(): State | null {
     return raw ? (JSON.parse(raw) as State) : null;
   } catch {
     return null;
+  }
+}
+
+function loadPast(): State[] {
+  try {
+    const raw = window.localStorage.getItem(PAST);
+    return raw ? (JSON.parse(raw) as State[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePast(p: State[]) {
+  try {
+    window.localStorage.setItem(PAST, JSON.stringify(p));
+  } catch {
+    // Too big for storage: going back still works until a reload.
   }
 }
 
@@ -85,11 +109,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   ref.current = state;
   /** Each previewed moment, worked out once: dragging back and forth reuses them. */
   const cache = useRef(new Map<number, State>());
+  const past = useRef<State[]>([]);
+  const [earliest, setEarliest] = useState(() => initialState().now);
 
   // The saved test, if there is one, after the first paint so server and browser agree.
   useEffect(() => {
     const saved = load();
     if (saved) setState(saved);
+    past.current = loadPast();
+    setEarliest(past.current[0]?.now ?? (saved ?? ref.current).now);
   }, []);
 
   const say = useCallback((t: Omit<Toast, 'id'>) => {
@@ -112,6 +140,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (lines.length) {
         seq.current += 1;
         setWalletNote({ id: seq.current, lines });
+      }
+      if (r.state.now > ref.current.now) {
+        // Keep where the clock was, so it can come back here.
+        past.current = [...past.current, ref.current].slice(-KEEP);
+        savePast(past.current);
+        setEarliest(past.current[0].now);
       }
       ref.current = r.state;
       cache.current.clear();
@@ -152,8 +186,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return act((st) => advanceTo(st, t));
   }, [act]);
 
+  const rewind = useCallback((t: number) => {
+    const p = past.current;
+    let i = -1;
+    for (let k = 0; k < p.length; k++) if (p[k].now <= t) i = k;
+    if (i < 0 || t >= ref.current.now) return null;
+    let next = p[i];
+    if (t > next.now) {
+      const r = advanceTo(next, t);
+      if (!r.ok) return null;
+      next = r.state;
+    }
+    past.current = p.slice(0, i).concat(t > p[i].now ? [p[i]] : []);
+    savePast(past.current);
+    setEarliest(past.current[0]?.now ?? next.now);
+    cache.current.clear();
+    setPreviewAt(null);
+    setPreviewState(null);
+    ref.current = next;
+    setState(next);
+    save(next);
+    return next;
+  }, []);
+
   const reset = useCallback(() => {
     const fresh = initialState();
+    past.current = [];
+    savePast([]);
+    setEarliest(fresh.now);
     cache.current.clear();
     setPreviewAt(null);
     setPreviewState(null);
@@ -164,8 +224,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [say]);
 
   const value = useMemo(
-    () => ({ state: previewState ?? state, real: state, previewAt, preview, commit, act, reset, toast, say, dismiss: () => setToast(null), walletNote }),
-    [state, previewState, previewAt, preview, commit, act, reset, toast, say, walletNote],
+    () => ({ state: previewState ?? state, real: state, previewAt, preview, commit, act, reset, toast, say, dismiss: () => setToast(null), walletNote, earliest, rewind }),
+    [state, previewState, previewAt, preview, commit, act, reset, toast, say, walletNote, earliest, rewind],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

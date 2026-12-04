@@ -90,7 +90,7 @@ function Home() {
 
   return (
     <TourProvider setTab={setTab}>
-      <KitProvider goTab={setTab}>
+      <KitProvider goTab={setTab} pro={pro}>
       <div className="app">
         <header className="topbar">
           <div className="topbar-in">

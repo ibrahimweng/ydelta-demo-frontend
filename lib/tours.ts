@@ -41,7 +41,7 @@ export const TOURS: Tour[] = [
   {
     id: 'lend',
     tab: 'lend',
-    name: 'Your first loan out',
+    name: 'Lend for the first time',
     blurb: 'Lend $1,000 of test money, then skip ahead to see it earn.',
     next: 'borrow',
     steps: [
@@ -62,7 +62,7 @@ export const TOURS: Tour[] = [
   {
     id: 'borrow',
     tab: 'borrow',
-    name: 'Your first borrow',
+    name: 'Borrow for the first time',
     blurb: 'Borrow $2,000 against SOL, then skip to the due date and repay.',
     steps: [
       { tab: 'borrow', target: 'borrow-coin', title: 'What to borrow', body: 'Pick the coin you want. USDC is a dollar coin.', click: true },
@@ -86,7 +86,7 @@ export const TOURS: Tour[] = [
     id: 'vaults',
     tab: 'vaults',
     pro: true,
-    name: 'Reading All Vaults',
+    name: 'Read the Vaults table',
     blurb: 'What each column tells you, in three steps.',
     next: 'mine',
     steps: [
@@ -100,7 +100,7 @@ export const TOURS: Tour[] = [
     id: 'mine',
     tab: 'mine',
     pro: true,
-    name: 'Your own Vault',
+    name: 'Run your own Vault',
     blurb: 'Create a Vault, put money in, and watch it lend at your rate.',
     next: 'keeper',
     steps: [
@@ -128,7 +128,7 @@ export const TOURS: Tour[] = [
     id: 'keeper',
     tab: 'keeper',
     pro: true,
-    name: 'Being a keeper',
+    name: 'Run a keeper job',
     blurb: 'Run one of the protocol’s jobs yourself and earn the fee.',
     steps: [
       { tab: 'keeper', target: 'keeper-auto', title: 'The automatic service', body: 'yDelta runs every job as soon as it’s due. Turn it off so jobs wait for you.', until: (s) => !s.keeperAuto },

@@ -5819,3 +5819,375 @@ body:has(.landing) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Test mode Overview: date and wallet first, then walkthroughs, then
+      prices. Four type sizes only: title, date, item, label. ──────────── */
+.kit {
+  width: min(100%, 680px);
+  height: auto;
+  max-height: min(90vh, 760px);
+}
+
+.kit-head {
+  align-items: center;
+  padding: 18px 22px 12px 24px;
+}
+
+.kit-kicker {
+  margin-bottom: 4px;
+}
+
+.kit-head h2 {
+  font-size: 20px;
+}
+
+.kit-body {
+  padding: 24px 24px 28px;
+}
+
+.chip-btn {
+  transition: border-color 160ms var(--ease), transform 120ms var(--ease), opacity 160ms var(--ease);
+}
+
+.chip-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.chip-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.chip-btn:disabled:hover {
+  border-color: var(--line-2);
+}
+
+.kov {
+  gap: 36px;
+}
+
+.kov-label {
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kov-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  margin-bottom: 12px;
+}
+
+/* Now: the date, what you hold, and anything urgent. */
+.kov-now {
+  display: grid;
+  gap: 16px;
+}
+
+.kov-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.kov-date-main {
+  display: grid;
+  gap: 6px;
+}
+
+.kov-date-big {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.kov-date-big span {
+  margin-left: 6px;
+  color: var(--text-3);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.kov-date-meta {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.kov-steps {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+.kov-steps .chip-btn {
+  min-width: 46px;
+  border-color: transparent;
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.kov-steps .chip-btn:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--raised-2);
+}
+
+.kov-steps .chip-btn:nth-child(2) {
+  margin-right: 6px;
+}
+
+.kov-steps .chip-btn:nth-child(3) {
+  position: relative;
+  margin-left: 6px;
+}
+
+.kov-steps .chip-btn:nth-child(3)::before {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: -7px;
+  width: 1px;
+  background: var(--line-2);
+  content: '';
+}
+
+.kov-wallet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kov-coin {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.kov-wallet .link {
+  margin-left: auto;
+}
+
+.kov-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kov-alert-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.kov-alert-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kov-alert-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.kov-neg {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.07);
+}
+
+.kov-neg .kov-alert-dot {
+  background: var(--neg);
+}
+
+.kov-warn {
+  border-color: rgba(251, 191, 36, 0.3);
+  background: rgba(251, 191, 36, 0.06);
+}
+
+.kov-warn .kov-alert-dot {
+  background: var(--warn);
+}
+
+.kov-pos .kov-alert-dot {
+  background: var(--pos);
+}
+
+/* Simple / Pro, beside the Walkthroughs label. */
+.kov-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+.kov-toggle button {
+  height: 24px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kov-toggle button[aria-checked='true'] {
+  background: var(--raised-2);
+  color: var(--text);
+}
+
+/* Walkthroughs: one line each. */
+.kov-flows {
+  display: grid;
+  gap: 8px;
+}
+
+.kov-flow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms var(--ease), transform 160ms var(--ease);
+}
+
+.kov-flow:hover {
+  border-color: rgba(167, 151, 255, 0.5);
+}
+
+.kov-flow:active {
+  transform: scale(0.995);
+}
+
+.kov-flow-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--raised-2);
+  color: var(--text-2);
+}
+
+.kov-flow-first {
+  border-color: rgba(167, 151, 255, 0.35);
+  background: var(--accent-wash);
+}
+
+.kov-flow-first .kov-flow-icon {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.kov-flow-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.kov-flow-seen {
+  color: var(--pos);
+}
+
+.kov-flow-go {
+  color: var(--text-3);
+  transition: transform 160ms var(--ease), color 160ms var(--ease);
+}
+
+.kov-flow:hover .kov-flow-go {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+
+/* Prices */
+.kov-price {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+
+.kov-price-name {
+  color: var(--text-2);
+}
+
+.kov-price strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.kov-price-btns {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.kov-rows-solo {
+  margin-bottom: 8px;
+}
+
+.kit-clock-hint {
+  margin: 18px 2px 4px;
+}
+
+@media (max-width: 640px) {
+  .kov {
+    gap: 30px;
+  }
+
+  .kov-date-big {
+    font-size: 26px;
+  }
+
+  .kov-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .kov-price {
+    flex-wrap: wrap;
+  }
+}

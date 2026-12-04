@@ -1,9 +1,10 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { AssetId, Result, State } from '@/lib/sim/types.ts';
-import { advanceTo, assetOf, deposit, keeperActions, lendable, takeFrom, vaultById } from '@/lib/sim/engine.ts';
-import { TOURS } from '@/lib/tours';
+import type { AssetId, MarketId, Result, State } from '@/lib/sim/types.ts';
+import { advanceTo, assetOf, deposit, keeperActions, lendable, setPrice, takeFrom, vaultById } from '@/lib/sim/engine.ts';
+import { DAY } from '@/lib/sim/rates.ts';
+import { TOURS, tourById } from '@/lib/tours';
 import type { Tab } from '@/lib/tabs';
 import { YOU, deposits, myLoans, myVaults, walletDollars } from '@/lib/views';
 import { day, inDays, money, moment, weekday } from '@/lib/format';
@@ -11,7 +12,7 @@ import { useStore } from './store';
 import { useTour } from './tour';
 import { Glyph } from './glyph';
 import { MoveButtons, type MoveAction } from './moves';
-import { TimeSlider } from './time';
+import { TimeSlider, marksOf } from './time';
 import { Coin, unit } from './ui';
 
 /**
@@ -27,7 +28,7 @@ import { Coin, unit } from './ui';
  *   short summary of what changed and what to do next.
  */
 
-export type KitTab = 'start' | 'wallet' | 'clock' | 'market' | 'tours';
+export type KitTab = 'start' | 'wallet' | 'clock' | 'market';
 
 const VISITS = 'ydelta-kit-visits-v1';
 const SAMPLE_BORROWER = 'gus';
@@ -72,7 +73,9 @@ interface Ask {
   title: string;
   lines: string[];
   confirm: string;
-  run: (s: State) => Result;
+  run?: (s: State) => Result;
+  /** Instead of run: take the test back to this moment. */
+  rewind?: number;
   /** Writes the summary once it has run, from the state before and after. */
   summary: (before: State, after: State) => Outcome;
 }
@@ -84,7 +87,7 @@ interface Outcome {
   next?: { label: string; tab: Tab };
 }
 
-export function KitProvider({ children, goTab }: { children: React.ReactNode; goTab: (t: Tab) => void }) {
+export function KitProvider({ children, goTab, pro }: { children: React.ReactNode; goTab: (t: Tab) => void; pro: boolean }) {
   const { preview } = useStore();
   const [tab, setTab] = useState<KitTab | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -113,7 +116,7 @@ export function KitProvider({ children, goTab }: { children: React.ReactNode; go
   return (
     <Ctx.Provider value={{ open, close, isOpen: tab !== null, pulse }}>
       {children}
-      {tab && <Kit tab={tab} setTab={setTab} close={close} leaving={leaving} onGone={gone} goTab={goTab} />}
+      {tab && <Kit tab={tab} setTab={setTab} close={close} leaving={leaving} onGone={gone} goTab={goTab} pro={pro} />}
     </Ctx.Provider>
   );
 }
@@ -140,7 +143,6 @@ const TABS: { id: KitTab; label: string; icon: Parameters<typeof Glyph>[0]['name
   { id: 'wallet', label: 'Wallet', icon: 'wallet' },
   { id: 'clock', label: 'Clock', icon: 'clock' },
   { id: 'market', label: 'Market', icon: 'trending-up' },
-  { id: 'tours', label: 'Walkthroughs', icon: 'info' },
 ];
 
 /** The modal grows out of the pill and shrinks back into it. */
@@ -177,8 +179,8 @@ function usePillMotion(box: React.RefObject<HTMLDivElement>, scrim: React.RefObj
   }, [leaving]);
 }
 
-function Kit({ tab, setTab, close, leaving, onGone, goTab }: { tab: KitTab; setTab: (t: KitTab) => void; close: () => void; leaving: boolean; onGone: () => void; goTab: (t: Tab) => void }) {
-  const { real, act } = useStore();
+function Kit({ tab, setTab, close, leaving, onGone, goTab, pro }: { tab: KitTab; setTab: (t: KitTab) => void; close: () => void; leaving: boolean; onGone: () => void; goTab: (t: Tab) => void; pro: boolean }) {
+  const { real, act, rewind } = useStore();
   const box = useRef<HTMLDivElement>(null);
   const scrim = useRef<HTMLDivElement>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -201,11 +203,18 @@ function Kit({ tab, setTab, close, leaving, onGone, goTab }: { tab: KitTab; setT
     if (!ask) return;
     const before = real;
     let after: State | null = null;
-    const ok = act((st) => {
-      const r = ask.run(st);
-      if (r.ok) after = r.state;
-      return r;
-    });
+    let ok = false;
+    if (ask.rewind !== undefined) {
+      after = rewind(ask.rewind);
+      ok = !!after;
+    } else if (ask.run) {
+      const run = ask.run;
+      ok = act((st) => {
+        const r = run(st);
+        if (r.ok) after = r.state;
+        return r;
+      });
+    }
     if (ok && after) {
       setOutcome(ask.summary(before, after));
       setAsk(null);
@@ -220,8 +229,7 @@ function Kit({ tab, setTab, close, leaving, onGone, goTab }: { tab: KitTab; setT
             <p className="kit-kicker">
               <span className="kit-dot" aria-hidden /> Test mode
             </p>
-            <h2 id="kit-title">You’re testing yDelta</h2>
-            <p className="muted">This is a demo account with test money. The app works as the real one would; these tools set up the test.</p>
+            <h2 id="kit-title">Demo account</h2>
           </div>
           <button type="button" className="kit-x" aria-label="Close" onClick={close}>
             <Glyph name="x" size={18} />
@@ -252,11 +260,10 @@ function Kit({ tab, setTab, close, leaving, onGone, goTab }: { tab: KitTab; setT
             />
           ) : (
             <>
-              {tab === 'start' && <StartPane setTab={pick} close={close} />}
+              {tab === 'start' && <StartPane pro={pro} setTab={pick} close={close} onAsk={setAsk} goTab={(t) => { close(); goTab(t); }} />}
               {tab === 'wallet' && <WalletPane onAsk={setAsk} close={close} />}
               {tab === 'clock' && <ClockPane onAsk={setAsk} />}
               {tab === 'market' && <MarketPane onAsk={setAsk} />}
-              {tab === 'tours' && <ToursPane close={close} />}
             </>
           )}
         </div>
@@ -396,94 +403,229 @@ function marketSummary(a: MoveAction, before: State, after: State): Outcome {
   return { title: `${unit(m)} moved`, lines, next };
 }
 
-function Balances({ s }: { s: State }) {
-  const w = s.wallets[YOU] ?? {};
-  return (
-    <div className="kit-balances">
-      {(['USDC', 'SOL', 'BTC', 'JITOSOL'] as AssetId[]).map((a) => (
-        <div key={a} className="kit-bal">
-          <Coin asset={a} size={22} />
-          <div>
-            <strong>{money(w[a] ?? 0, a)}</strong>
-            <span className="muted small">{a === 'USDC' ? 'Dollar coin' : usd((w[a] ?? 0) * s.prices[a])}</span>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+
+/** The one thing that most needs you right now, if anything does. */
+function attention(s: State): { tone: 'neg' | 'warn' | 'pos'; text: string; action: string; tab: Tab } | null {
+  const p = picture(s);
+  const overdue = p.loans.find((l) => l.overdue);
+  if (overdue) return { tone: 'neg', text: `Loan past due. Repay ${money(overdue.owed, overdue.asset)} by ${moment(overdue.lastDay)}.`, action: 'Repay', tab: 'money' };
+  const soon = p.loans.find((l) => l.loan.due - s.now <= 3 * DAY);
+  if (soon) return { tone: 'warn', text: `Loan due ${inDays(soon.loan.due, s.now)}: ${money(soon.owed, soon.asset)}.`, action: 'View', tab: 'money' };
+  if (p.ready > 0.01) return { tone: 'pos', text: `${usd(p.ready)} ready to take out.`, action: 'Take out', tab: 'money' };
+  return null;
 }
 
-function StartPane({ setTab, close }: { setTab: (t: KitTab) => void; close: () => void }) {
+const FLOWS: Record<'simple' | 'pro', { id: string; icon: Parameters<typeof Glyph>[0]['name'] }[]> = {
+  simple: [
+    { id: 'lend', icon: 'arrow-up-right' },
+    { id: 'borrow', icon: 'arrow-down-left' },
+  ],
+  pro: [
+    { id: 'vaults', icon: 'layers' },
+    { id: 'mine', icon: 'vault' },
+    { id: 'keeper', icon: 'zap' },
+  ],
+};
+
+function StartPane({ close, onAsk, goTab, setTab, pro }: { close: () => void; onAsk: (a: Ask) => void; goTab: (t: Tab) => void; setTab: (t: KitTab) => void; pro: boolean }) {
   const { real: s } = useStore();
-  const { start } = useTour();
-  const p = picture(s);
-  const nextLoan = p.loans[0];
+  const { start, seen } = useTour();
+  const [view, setView] = useState<'simple' | 'pro'>(pro ? 'pro' : 'simple');
+  const now = attention(s);
+  const w = s.wallets[YOU] ?? {};
+  const coins = (['USDC', 'SOL', 'BTC', 'JITOSOL'] as AssetId[]).filter((a) => (w[a] ?? 0) > 0);
+
   return (
-    <div className="kit-pane">
-      <section className="kit-section">
-        <div className="kit-row-head">
-          <h3>In your wallet</h3>
+    <div className="kit-pane kov">
+      <section className="kov-now">
+        <DateBlock onAsk={onAsk} />
+        <div className="kov-wallet">
+          {coins.map((a) => (
+            <span key={a} className="kov-coin">
+              <Coin asset={a} size={16} />
+              {money(w[a] ?? 0, a, { cents: false })}
+            </span>
+          ))}
           <button type="button" className="link small" onClick={() => setTab('wallet')}>
             Add funds
           </button>
         </div>
-        <Balances s={s} />
-        <p className="muted small">About {usd(walletDollars(s))} to lend, or to put up when you borrow.</p>
-      </section>
-
-      <section className="kit-section">
-        <h3>Where things stand</h3>
-        <div className="kit-facts">
-          <div>
-            <span className="muted small">Test date</span>
-            <strong>{weekday(s.now)}</strong>
-          </div>
-          <div>
-            <span className="muted small">Lent out</span>
-            <strong>{p.lent > 0.01 ? usd(p.lent) : 'Nothing yet'}</strong>
-          </div>
-          <div>
-            <span className="muted small">Ready to take out</span>
-            <strong>{p.ready > 0.01 ? usd(p.ready) : 'Nothing yet'}</strong>
-          </div>
-          <div>
-            <span className="muted small">You owe</span>
-            <strong>{nextLoan ? `${usd(p.owed)} by ${day(nextLoan.loan.due)}` : 'Nothing'}</strong>
-          </div>
-        </div>
-        <p className="muted small">
-          You can lend any coin in your wallet, or borrow against it. Time only moves when you move it,{' '}
-          <button type="button" className="link small" onClick={() => setTab('clock')}>
-            from the Clock
-          </button>
-          .
-        </p>
-      </section>
-
-      <section className="kit-section kit-cta">
-        <div>
-          <h3>Want a quick walkthrough?</h3>
-          <p className="muted small">Lend $1,000 of test money and skip ahead to see it earn. About a minute.</p>
-        </div>
-        <div className="kit-cta-btns">
-          <button type="button" className="btn btn-ghost" onClick={close}>
-            I’ll explore
-          </button>
+        {now && (
           <button
             type="button"
-            className="btn btn-primary"
+            className={`kov-alert kov-${now.tone}`}
             onClick={() => {
               close();
-              start('lend');
+              goTab(now.tab);
             }}
           >
-            Show me how
+            <span className="kov-alert-dot" aria-hidden />
+            <span className="kov-alert-text">{now.text}</span>
+            <span className="kov-alert-go">
+              {now.action} <Glyph name="arrow-right" size={13} />
+            </span>
           </button>
+        )}
+      </section>
+
+      <section className="kov-sec">
+        <div className="kov-label-row">
+          <h3 className="kov-label">Walkthroughs</h3>
+          <div className="kov-toggle" role="radiogroup" aria-label="Interface">
+            {(['simple', 'pro'] as const).map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={view === v} data-tour={`kit-view-${v}`} onClick={() => setView(v)}>
+                {v === 'simple' ? 'Simple' : 'Pro'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="kov-flows">
+          {FLOWS[view].map((f, i) => (
+            <button
+              key={f.id}
+              type="button"
+              className={`kov-flow${i === 0 ? ' kov-flow-first' : ''}`}
+              data-tour={f.id === 'lend' ? 'kit-walk-lend' : `kit-walk-${f.id}`}
+              onClick={() => {
+                close();
+                start(f.id);
+              }}
+            >
+              <span className="kov-flow-icon">
+                <Glyph name={f.icon} size={16} />
+              </span>
+              <span className="kov-flow-name">{tourById(f.id)!.name}</span>
+              {seen.includes(f.id) && <Glyph name="check" size={14} className="kov-flow-seen" />}
+              <Glyph name="arrow-right" size={15} className="kov-flow-go" />
+            </button>
+          ))}
         </div>
       </section>
-      <p className="muted small kit-foot">This opens each time you come in. Find it again any time from Test mode, next to the logo.</p>
+
+      <section className="kov-sec">
+        <div className="kov-label-row">
+          <h3 className="kov-label">Prices</h3>
+          <button type="button" className="link small" onClick={() => setTab('market')}>
+            All markets
+          </button>
+        </div>
+        <PriceRow onAsk={onAsk} />
+      </section>
     </div>
   );
+}
+
+/** A quick SOL move from the Overview; the rest of the market is one tab over. */
+function PriceRow({ onAsk }: { onAsk: (a: Ask) => void }) {
+  const { real: s } = useStore();
+  const m: MarketId = 'SOL';
+  const move = (by: number) => {
+    const to = Math.round(s.prices[m] * (1 + by) * 100) / 100;
+    const a: MoveAction = {
+      ask: `Move SOL to ${money(to, 'USDC')}?`,
+      detail: `${by > 0 ? '+' : '−'}${Math.round(Math.abs(by) * 100)}% from ${money(s.prices[m], 'USDC')}.`,
+      kind: 'price',
+      market: m,
+      run: (st) => setPrice(st, m, to),
+    };
+    onAsk({ title: a.ask, lines: [a.detail], confirm: 'Move it', run: a.run, summary: (b, af) => marketSummary(a, b, af) });
+  };
+  return (
+    <div className="kov-price">
+      <Coin asset="SOL" size={20} />
+      <span className="kov-price-name">SOL</span>
+      <strong>{money(s.prices[m], 'USDC')}</strong>
+      <span className="kov-price-btns">
+        <button type="button" className="chip-btn" onClick={() => move(-0.25)}>
+          −25%
+        </button>
+        <button type="button" className="chip-btn" onClick={() => move(-0.1)}>
+          −10%
+        </button>
+        <button type="button" className="chip-btn" onClick={() => move(0.1)}>
+          +10%
+        </button>
+      </span>
+    </div>
+  );
+}
+
+const clock = (t: number) => {
+  const d = new Date(t);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
+};
+
+/** The test date and time, with steps back and forward. */
+function DateBlock({ onAsk }: { onAsk: (a: Ask) => void }) {
+  const { real: s, earliest } = useStore();
+  const now = s.now;
+  const dayN = Math.floor((now - earliest) / DAY) + 1;
+  const canBack = earliest < now;
+  const next = marksOf(s)[0];
+  const n = (d: number) => (d === 1 ? '1 day' : `${d} days`);
+
+  const ahead = (t: number) =>
+    onAsk({
+      title: `Go to ${weekday(t)}?`,
+      lines: [`${n(Math.round((t - now) / DAY))} ahead.`],
+      confirm: `Go to ${day(t)}`,
+      run: (st) => advanceTo(st, t),
+      summary: timeSummary,
+    });
+  const back = (by: number) => {
+    const t = Math.max(earliest, now - by);
+    onAsk({
+      title: `Go back to ${weekday(t)}?`,
+      lines: [`${n(Math.max(1, Math.round((now - t) / DAY)))} back. Anything you did after is undone.`],
+      confirm: `Go back`,
+      rewind: t,
+      summary: rewindSummary,
+    });
+  };
+
+  return (
+    <div className="kov-date" data-tour="kit-clock">
+      <div className="kov-date-main">
+        <span className="kov-label">Test date</span>
+        <p className="kov-date-big">
+          {weekday(now)} <span>{clock(now)}</span>
+        </p>
+        <p className="kov-date-meta">
+          Day {dayN}
+          {next && (
+            <>
+              {' · '}
+              <button type="button" className="link small" onClick={() => ahead(next.t)}>
+                Next: {next.label.split(' · ')[0]}, {day(next.t)}
+              </button>
+            </>
+          )}
+        </p>
+      </div>
+      <div className="kov-steps" role="group" aria-label="Move the test date">
+        <button type="button" className="chip-btn" disabled={!canBack} onClick={() => back(7 * DAY)}>
+          −1w
+        </button>
+        <button type="button" className="chip-btn" disabled={!canBack} data-tour="kit-back-day" onClick={() => back(DAY)}>
+          −1d
+        </button>
+        <button type="button" className="chip-btn" onClick={() => ahead(now + DAY)}>
+          +1d
+        </button>
+        <button type="button" className="chip-btn" onClick={() => ahead(now + 7 * DAY)}>
+          +1w
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function rewindSummary(before: State, after: State): Outcome {
+  const p = picture(after);
+  const parts = [`${usd(walletDollars(after))} in wallet`];
+  if (p.lent > 0.01) parts.push(`${usd(p.lent)} lent`);
+  if (p.owed > 0.01) parts.push(`${usd(p.owed)} owed`);
+  return { title: `Back to ${weekday(after.now)}`, lines: [parts.join(' · ')] };
 }
 
 function WalletPane({ onAsk, close }: { onAsk: (a: Ask) => void; close: () => void }) {
@@ -561,14 +703,17 @@ function ClockPane({ onAsk }: { onAsk: (a: Ask) => void }) {
   const { real: s, preview } = useStore();
   return (
     <div className="kit-pane">
-      <p className="muted small">Drag to look ahead: the figures roll to that day. Nothing changes until you press Go and confirm.</p>
+      <div className="kov-rows kov-rows-solo">
+        <DateBlock onAsk={onAsk} />
+      </div>
+      <p className="muted small kit-clock-hint">Drag to preview a later day. Nothing changes until you confirm.</p>
       <TimeSlider
         onGo={(t) => {
           const days = Math.round((t - s.now) / 86_400_000);
           preview(null);
           onAsk({
             title: `Move the test clock to ${weekday(t)}?`,
-            lines: [`That's ${days === 1 ? '1 day' : `${days} days`} ahead. Interest builds, rounds end and loans come due along the way.`, 'You can’t move the clock back, but you can start over from Wallet.'],
+            lines: [`That's ${days === 1 ? '1 day' : `${days} days`} ahead. Interest builds, rounds end and loans come due along the way.`, 'You can go back to this day later.'],
             confirm: `Go to ${day(t)}`,
             run: (st) => advanceTo(st, t),
             summary: timeSummary,
@@ -676,30 +821,3 @@ function MarketPane({ onAsk }: { onAsk: (a: Ask) => void }) {
   );
 }
 
-function ToursPane({ close }: { close: () => void }) {
-  const { start } = useTour();
-  return (
-    <div className="kit-pane">
-      <div className="kit-tours">
-        {TOURS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className="kit-tour"
-            onClick={() => {
-              close();
-              start(t.id);
-            }}
-          >
-            <span>
-              <strong>{t.name}</strong>
-              {t.pro && <span className="pill-tag">Pro</span>}
-            </span>
-            <span className="muted small">{t.blurb}</span>
-            <Glyph name="arrow-right" size={15} />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
