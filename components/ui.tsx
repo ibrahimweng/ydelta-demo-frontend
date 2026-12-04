@@ -203,7 +203,7 @@ export function Confirm({
             </div>
             {art && art !== 'repay' && (
               <p className="dialog-hint">
-                <Glyph name="clock" size={15} /> Look ahead with the clock in the Dashboard to watch it change.
+                <Glyph name="clock" size={15} /> Open Test mode at the top to move the clock and watch it change.
               </p>
             )}
             <div className="dialog-actions">

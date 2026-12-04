@@ -6,7 +6,6 @@ import { advanceTo, claimCuratorFee, createVault, deposit, lendable, publishChan
 import { COLLATERALS, LIMITS, LOAN_ASSETS, PRICING, YOU, myVaults, walletOf, type MyVault } from '@/lib/views';
 import { day, inDays, money, moment, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
-import { TimeSlider } from './time';
 import { Glyph } from './glyph';
 import { AmountField, Coin, Confirm, Hint, Line, trim, unit } from './ui';
 
@@ -32,7 +31,6 @@ export function MyVaults() {
           </button>
         )}
       </div>
-      {mine.length > 0 && !creating && <TimeSlider />}
       {creating && <CreateVault onDone={() => setCreating(false)} canCancel={mine.length > 0} />}
       {mine.map((v) => (
         <VaultCard key={v.vault.id} v={v} />
@@ -244,36 +242,6 @@ function VaultCard({ v }: { v: MyVault }) {
   const markets = Object.keys(vault.settings.markets) as MarketId[];
   const pool = vault.kind === 'pool';
 
-  /** A sample borrower takes half of what the Vault can lend, against the first thing it lends against. */
-  const bringBorrower = () => {
-    const m = markets[0];
-    act(
-      (st) => {
-        const live = vaultById(st, vault.id);
-        const amt = lendable(live) * 0.5;
-        if (amt * st.prices[asset] < st.fees.minLoan) return { ok: false, error: 'There isn’t enough waiting money for a loan yet. Put more in first.' };
-        const terms = live.settings.markets[m]!;
-        const coll = (amt * st.prices[asset]) / st.prices[m] / (terms.maxLtv * 0.8);
-        return takeFrom(st, vault.id, m, SAMPLE_BORROWER, amt, coll);
-      },
-      { text: `A borrower took a loan from your Vault, against ${unit(m)}, at your rate. It's fixed until ${day(vault.maturity)}.` },
-    );
-  };
-
-  const bringLenders = () =>
-    act(
-      (st) => {
-        let cur = st;
-        for (const who of SAMPLE_LENDERS) {
-          const r = deposit(cur, vault.id, who, (25_000 + Math.round(Math.random() * 50_000)) / st.prices[asset]);
-          if (!r.ok) return r;
-          cur = r.state;
-        }
-        return { ok: true, state: cur };
-      },
-      { text: 'Two lenders put money into your Pool Vault.' },
-    );
-
   return (
     <article className="card vault-card">
       <div className="card-top">
@@ -330,14 +298,6 @@ function VaultCard({ v }: { v: MyVault }) {
       </div>
 
       <div className="card-actions vault-actions">
-        <button type="button" className="btn btn-ghost" data-tour="vault-borrower" onClick={bringBorrower}>
-          Bring in a borrower
-        </button>
-        {pool && (
-          <button type="button" className="btn btn-ghost" onClick={bringLenders}>
-            Bring in lenders
-          </button>
-        )}
         {pool && v.feeToCollect > 1e-9 && (
           <button type="button" className="btn btn-primary" onClick={() => act((st) => claimCuratorFee(st, vault.id), { text: `Collected ${money(v.feeToCollect, asset)} in fees.` })}>
             Collect fee

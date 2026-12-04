@@ -81,7 +81,7 @@ function Figure({ label, now, then, good }: { label: string; now: number; then: 
  * your lending is worth, what you owe, what is in your wallet. Nothing
  * happens until Go.
  */
-export function TimeSlider({ compact }: { compact?: boolean }) {
+export function TimeSlider({ compact, onDone }: { compact?: boolean; onDone?: () => void }) {
   const { real, state, previewAt, preview, commit } = useStore();
   const marks = useMemo(() => marksOf(real), [real]);
   const today = useMemo(() => figures(real), [real]);
@@ -136,7 +136,9 @@ export function TimeSlider({ compact }: { compact?: boolean }) {
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => preview(null)}>
               Back to today
             </button>
-            <button type="button" className="btn btn-primary btn-sm" data-tour="time-go" onClick={() => commit()}>
+            <button type="button" className="btn btn-primary btn-sm" data-tour="time-go" onClick={() => {
+              if (commit()) onDone?.();
+            }}>
               Go to {day(at)}
             </button>
           </div>
@@ -207,7 +209,9 @@ export function TimeSlider({ compact }: { compact?: boolean }) {
           </button>
         )}
         {ahead && compact && (
-          <button type="button" className="btn btn-primary btn-sm" data-tour="time-go" onClick={() => commit()}>
+          <button type="button" className="btn btn-primary btn-sm" data-tour="time-go" onClick={() => {
+              if (commit()) onDone?.();
+            }}>
             Go to {day(at)}
           </button>
         )}

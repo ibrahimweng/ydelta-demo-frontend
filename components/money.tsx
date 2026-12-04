@@ -15,7 +15,6 @@ import {
   type MyLoan,
 } from "@/lib/views";
 import type { GlyphName } from "@/lib/glyphs";
-import { TimeSlider } from "./time";
 import {
   day,
   inDays,
@@ -355,7 +354,6 @@ export function Money({
             </div>
           )}
 
-          {any && <TimeSlider />}
 
           {!any && (
             <div className="empty">
@@ -636,9 +634,6 @@ export function Money({
           />
         ))}
 
-      <p className="muted small reset-note">
-        This is a test. <ResetLink />
-      </p>
     </section>
   );
 }
@@ -752,34 +747,6 @@ function Empty({
         {cta}
       </button>
     </div>
-  );
-}
-
-function ResetLink() {
-  const { reset } = useStore();
-  const [asking, setAsking] = useState(false);
-  return (
-    <>
-      <button type="button" className="link" onClick={() => setAsking(true)}>
-        Start over
-      </button>
-      {asking && (
-        <Confirm
-          title="Start over?"
-          confirm="Start over"
-          onClose={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false);
-            reset();
-          }}
-        >
-          <p>
-            Your test wallet goes back to the start, and everything you lent and
-            borrowed is cleared.
-          </p>
-        </Confirm>
-      )}
-    </>
   );
 }
 

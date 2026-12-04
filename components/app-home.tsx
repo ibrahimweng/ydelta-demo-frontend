@@ -12,13 +12,12 @@ import { Borrow } from './borrow';
 import { Keeper } from './keeper';
 import { Lend, type LendIntent } from './lend';
 import { Money } from './money';
-import { Moves } from './moves';
 import { MyVaults } from './my-vaults';
 import { StoreProvider, useStore } from './store';
-import { HelpMenu, TourOffer, TourProvider } from './tour';
+import { TourProvider } from './tour';
+import { KitPill, KitProvider } from './test-kit';
 import { Coin, ToastView } from './ui';
 import { Glyph } from './glyph';
-import { TimeSlider } from './time';
 import { AllVaults } from './vaults';
 
 const MODE = 'ydelta-mode-v1';
@@ -87,11 +86,13 @@ function Home() {
 
   return (
     <TourProvider setTab={setTab}>
+      <KitProvider>
       <div className="app">
         <header className="topbar">
           <div className={`topbar-in${pro ? ' topbar-pro' : ''}`}>
             <div className="topbar-left">
-              <Brand tag="Test mode" />
+              <Brand />
+              <KitPill />
               <div className="mode" role="radiogroup" aria-label="Mode">
                 <button type="button" role="radio" aria-checked={!pro} onClick={() => switchPro(false)}>
                   Simple
@@ -111,17 +112,12 @@ function Home() {
               ))}
             </nav>
             <div className="topbar-right">
-              <Clock />
-              {pro && <Moves />}
-              <HelpMenu pro={pro} />
               <Wallet />
             </div>
           </div>
         </header>
 
-        <Ahead />
         <main className="app-main">
-          <TourOffer tab={tab} pro={pro} />
           {tab === 'lend' && <Lend key={intent?.n ?? 0} intent={intent} onDone={() => setTab('money')} />}
           {tab === 'borrow' && <Borrow onDone={() => setTab('money')} />}
           {tab === 'money' && <Money go={setTab} pro={pro} />}
@@ -131,54 +127,8 @@ function Home() {
         </main>
         <ToastView />
       </div>
+      </KitProvider>
     </TourProvider>
-  );
-}
-
-/** The date in the top bar: the test clock, opened from anywhere. */
-function Clock() {
-  const { real, previewAt } = useStore();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [open]);
-  return (
-    <div className="wallet" ref={box}>
-      <button type="button" className={`clock-btn${previewAt ? ' clock-ahead' : ''}`} aria-expanded={open} onClick={() => setOpen((x) => !x)} data-tour="clock">
-        <Glyph name="clock" size={16} />
-        <span className="clock-date">{weekday(previewAt ?? real.now)}</span>
-      </button>
-      {open && (
-        <div className="wallet-menu clock-menu">
-          <TimeSlider compact />
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** While you look ahead, a slim bar says so on every screen, with the way back and the way forward. */
-function Ahead() {
-  const { real, previewAt, preview, commit } = useStore();
-  if (!previewAt) return null;
-  return (
-    <div className="ahead" role="status">
-      <Glyph name="fast-forward" size={16} />
-      <span>
-        Looking ahead to <strong>{weekday(previewAt)}</strong> <span className="muted">({inDays(previewAt, real.now)})</span>
-      </span>
-      <span className="ahead-grow" />
-      <button type="button" className="link" onClick={() => preview(null)}>
-        Back to today
-      </button>
-      <button type="button" className="btn btn-primary btn-sm" onClick={() => commit()}>
-        Go to {weekday(previewAt)}
-      </button>
-    </div>
   );
 }
 
@@ -229,7 +179,6 @@ function Wallet() {
       <WalletPing />
       {open && (
         <div className="wallet-menu">
-          <p className="muted small">Test wallet. Not real money.</p>
           {(Object.keys(w) as AssetId[]).map((a) => (
             <div key={a} className="wallet-row">
               <Coin asset={a} size={18} />

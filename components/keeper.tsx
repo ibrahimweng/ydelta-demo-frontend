@@ -3,7 +3,6 @@
 import { keeperActions, runKeeperAction, setKeeperAuto } from '@/lib/sim/engine.ts';
 import { YOU, walletDollars } from '@/lib/views';
 import { money } from '@/lib/format';
-import { MoveButtons } from './moves';
 import { useStore } from './store';
 
 /** What each kind of job is, in a few plain words. */
@@ -80,10 +79,9 @@ export function Keeper() {
             </button>
           </div>
         </div>
-        <div className="card" data-tour="keeper-work">
-          <p className="card-title">Make something happen</p>
-          <p className="muted">Jobs come from time passing and prices moving. Drop a price to push loans past their limit, or move time on.</p>
-          <MoveButtons compact />
+        <div className="card">
+          <p className="card-title">Where jobs come from</p>
+          <p className="muted">Jobs appear as time passes and prices move: a round ends, a loan comes due, or a price falls far enough that a loan must be sold.</p>
         </div>
       </div>
 
