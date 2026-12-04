@@ -5120,7 +5120,7 @@ body:has(.landing) {
    soft purple underline on hover. */
 .landing .l-foot {
   display: block;
-  padding: 120px 0 0;
+  padding: 160px 0 0;
   overflow: visible;
   font-size: 15px;
 }
@@ -5183,61 +5183,51 @@ body:has(.landing) {
   transform: scale(1.04);
 }
 
+.foot-base {
+  position: relative;
+  margin-top: 12px;
+}
+
 .foot-fine {
+  position: absolute;
+  bottom: 24px;
+  right: 0;
+  left: 0;
+  z-index: 1;
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 72px;
   color: var(--text-3);
   font-size: 13px;
+  pointer-events: none;
 }
 
 .foot-mark {
   display: block;
   width: 100vw;
   height: auto;
-  margin: 140px 0 0 calc(50% - 50vw);
+  margin: 0 0 0 calc(50% - 50vw);
   -webkit-mask-image: linear-gradient(180deg, #000 8%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 8%, transparent 100%);
 }
 
 .foot-mark path {
-  fill: none;
   stroke-width: 1px;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
 
+/* Hover: a very faint fill fades in behind the outline. Nothing moves. */
 .foot-mark-line {
+  fill: rgba(241, 241, 245, 0);
   stroke: rgba(241, 241, 245, 0.26);
+  transition: fill 700ms var(--ease);
 }
 
-/* Hover: short bright dashes flowing slowly along the outline. */
-.foot-mark-run {
-  stroke: rgba(241, 241, 245, 0.9);
-  stroke-dasharray: 2.5 17;
-  opacity: 0;
-  transition: opacity 600ms var(--ease);
-  animation: foot-run 26s linear infinite;
-  animation-play-state: paused;
+.foot-base:hover .foot-mark-line {
+  fill: rgba(241, 241, 245, 0.035);
 }
 
-.foot-mark:hover .foot-mark-run {
-  opacity: 1;
-  animation-play-state: running;
-}
-
-@keyframes foot-run {
-  to {
-    stroke-dashoffset: -1000;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .foot-mark-run {
-    animation: none;
-  }
-}
 
 @media (max-width: 860px) {
   .landing .l-foot {
@@ -5255,9 +5245,14 @@ body:has(.landing) {
   }
 
   .foot-fine {
+    bottom: 12px;
     flex-direction: column;
-    gap: 6px;
-    margin-top: 48px;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .foot-base {
+    margin-top: 40px;
   }
 }
 

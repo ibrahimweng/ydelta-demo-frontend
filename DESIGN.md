@@ -116,7 +116,7 @@ States: hover steps the grey up one; press scales to 0.97; disabled 35% opacity;
 
 **Stat tiles** (top of a Dashboard view): a card at least 112px tall, the grey label with its icon, then the figure at 24/500, then an optional grey line.
 
-**Landing.** Centred hero with the drawing below the words, each section about one screen, tags in the left margin, big medium-weight titles.
+**Landing.** Centred hero with the drawing below the words, each section about one screen, tags in the left margin, big medium-weight titles. The hero grid's squares are sized so both vertical guide lines fall on grid lines. Footer: logo and link columns sit right above the big outlined yDelta, nearly touching its top; the copyright row sits at the very bottom of the page, over the faded lower part of the wordmark. On hover the wordmark only fills with a very faint grey; nothing moves.
 
 ## 9. Modals
 

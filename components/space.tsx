@@ -66,8 +66,19 @@ export function SpaceBg({ anchor, grid }: { anchor: string; grid?: boolean }) {
       look.y += (look.ty - look.y) * 0.03;
 
       if (grid) {
-        const step = 72;
-        const ox = (w / 2) % step;
+        // Squares sized so a whole number fit between the page's two guide
+        // lines (the edges of .landing): both lines fall on grid lines.
+        let step = 72;
+        let ox = (w / 2) % step;
+        const page = document.querySelector('.landing');
+        if (page) {
+          const pr = page.getBoundingClientRect();
+          const cr0 = cv.getBoundingClientRect();
+          const left = pr.left - cr0.left;
+          const n = Math.max(1, Math.round(pr.width / 72));
+          step = pr.width / n;
+          ox = ((left % step) + step) % step;
+        }
         c.strokeStyle = 'rgba(241,241,245,0.028)';
         c.lineWidth = 1;
         c.beginPath();

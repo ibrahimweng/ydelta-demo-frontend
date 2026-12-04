@@ -152,11 +152,13 @@ export default function Landing() {
             />
           </nav>
         </div>
-        <div className="foot-fine">
-          <span>© {new Date().getFullYear()} yDelta</span>
-          <span>This version runs on sample data. No real money.</span>
+        <div className="foot-base">
+          <FootMark />
+          <div className="foot-fine">
+            <span>© {new Date().getFullYear()} yDelta</span>
+            <span>This version runs on sample data. No real money.</span>
+          </div>
         </div>
-        <FootMark />
       </footer>
       <SectionRail />
     </div>
