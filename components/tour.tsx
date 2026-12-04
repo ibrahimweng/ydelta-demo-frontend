@@ -366,7 +366,7 @@ export function HelpMenu({ pro }: { pro: boolean }) {
               <span className="muted small">{t.blurb}</span>
             </button>
           ))}
-          {!pro && <p className="muted small">Switch to Pro for walkthroughs of Vaults, curators and keepers.</p>}
+          {!pro && <p className="muted small">Switch to Pro for walkthroughs of Vaults and curating.</p>}
         </div>
       )}
     </div>

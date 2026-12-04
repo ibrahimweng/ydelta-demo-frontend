@@ -620,6 +620,16 @@ export function initialState(): State {
     [at(11, 3), ['lender', 'curator'], `${NAMES.ada} deposited $268,400.00 into ${core.name}`, undefined, 'ok', { vaultId: core.id, wallets: ['ada'], note: 'Deposited $268,400.00.' }],
   ];
 
+  // As in the live program: one max LTV and sale LTV per Vault, whatever it
+  // lends against (its first market's pair), and no per-market exposure caps.
+  for (const v of vaults) {
+    const first = Object.values(v.settings.markets)[0];
+    if (!first) continue;
+    for (const m of Object.keys(v.settings.markets) as MarketId[]) {
+      v.settings.markets[m] = { maxLtv: first.maxLtv, liqLtv: first.liqLtv, exposureCap: 1 };
+    }
+  }
+
   /** New ids are numbered from the counter, which opens on the highest number any id in this data uses. */
   const ids = [...loans.map((l) => l.id), ...vaults.flatMap((v) => v.queue.map((r) => r.id))];
   const seq = Math.max(past.length, ...ids.map((id) => Number(id.replace(/\D/g, ''))));

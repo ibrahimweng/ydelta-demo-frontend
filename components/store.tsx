@@ -6,9 +6,9 @@ import { initialState } from '@/lib/sim/seed.ts';
 import { advanceTo } from '@/lib/sim/engine.ts';
 
 /** Bump when the saved shape changes, so an old save is not read into a new app. */
-const KEY = 'ydelta-test-v1';
+const KEY = 'ydelta-test-v2';
 /** The test as it was just before each clock move, so the clock can go back. */
-const PAST = 'ydelta-test-past-v1';
+const PAST = 'ydelta-test-past-v2';
 const KEEP = 40;
 
 export interface Toast {
@@ -115,7 +115,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // The saved test, if there is one, after the first paint so server and browser agree.
   useEffect(() => {
     const saved = load();
-    if (saved) setState(saved);
+    // Jobs always run on their own now that there is no Keeper tab.
+    if (saved) setState({ ...saved, keeperAuto: true });
     past.current = loadPast();
     setEarliest(past.current[0]?.now ?? (saved ?? ref.current).now);
   }, []);

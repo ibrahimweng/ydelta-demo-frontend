@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetId, MarketId, Result, State } from '@/lib/sim/types.ts';
-import { advanceTo, assetOf, deposit, keeperActions, lendable, setPrice, takeFrom, vaultById } from '@/lib/sim/engine.ts';
+import { advanceTo, assetOf, deposit, lendable, setPrice, takeFrom, vaultById } from '@/lib/sim/engine.ts';
 import { DAY } from '@/lib/sim/rates.ts';
 import { TOURS, tourById } from '@/lib/tours';
 import type { Tab } from '@/lib/tabs';
@@ -394,12 +394,7 @@ function marketSummary(a: MoveAction, before: State, after: State): Outcome {
       if (now.ltv / now.loan.liqLtv > 0.85) next = { label: 'See your loan', tab: 'money' };
     }
   }
-  const jobs = keeperActions(after).length;
-  if (jobs) {
-    lines.push(`${jobs} keeper ${jobs === 1 ? 'job is' : 'jobs are'} waiting.`);
-    next = next ?? { label: 'Open Keeper', tab: 'keeper' };
-  }
-  if (!was.length && !jobs) lines.push(`You have no loans against ${unit(m)}, so nothing of yours changed.`);
+  if (!was.length) lines.push(`You have no loans against ${unit(m)}, so nothing of yours changed.`);
   return { title: `${unit(m)} moved`, lines, next };
 }
 
@@ -423,7 +418,6 @@ const FLOWS: Record<'simple' | 'pro', { id: string; icon: Parameters<typeof Glyp
   pro: [
     { id: 'vaults', icon: 'layers' },
     { id: 'mine', icon: 'vault' },
-    { id: 'keeper', icon: 'zap' },
   ],
 };
 

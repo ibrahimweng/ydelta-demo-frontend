@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import type { State } from "@/lib/sim/types.ts";
+import { useEffect, useState } from "react";
+import type { AssetId, State } from "@/lib/sim/types.ts";
 import { repay, requestWithdraw, withdrawBalance } from "@/lib/sim/engine.ts";
 import { DAY } from "@/lib/sim/rates.ts";
 import {
@@ -9,6 +9,7 @@ import {
   deposits,
   myHistory,
   myLoans,
+  p0Loan,
   paidByIfAskedNow,
   walletDollars,
   type Deposit,
@@ -26,7 +27,9 @@ import {
 } from "@/lib/format";
 import { useStore } from "./store";
 import { Glyph } from "./glyph";
-import { AmountField, Coin, Confirm, Hint, Line, trim } from "./ui";
+import { AmountField, Coin, Confirm, Hint, Line, trim, unit } from "./ui";
+import { FixRate } from "./borrow";
+import { VaultDetails } from "./vault-details";
 
 type View = "all" | "borrowing" | "lending" | "activity";
 
@@ -216,6 +219,7 @@ export function Money({
 }) {
   const { state: s, act } = useStore();
   const [view, setView] = useState<View>("all");
+  const [sel, setSel] = useState<Sel | null>(null);
   const w = (k: Word) => WORDS[k][pro ? 1 : 0];
   const data = sums(s);
   const history = myHistory(s);
@@ -225,7 +229,7 @@ export function Money({
 
   const VIEWS: { id: View; label: string; n?: number }[] = [
     { id: "all", label: "All" },
-    { id: "borrowing", label: "Borrowing", n: data.loans.length },
+    { id: "borrowing", label: "Borrowing", n: data.loans.length + (p0Loan(s) ? 1 : 0) },
     { id: "lending", label: "Lending", n: data.deps.length },
     { id: "activity", label: "Activity" },
   ];
@@ -533,10 +537,11 @@ export function Money({
               sub={nextLoan ? inDays(nextLoan.loan.due, s.now) : undefined}
             />
           </div>
-          {data.loans.length ? (
+          {data.loans.length || p0Loan(s) ? (
             <PosTable kind="borrow" heads={[pro ? "Debt" : "You owe", pro ? "Fixed APR" : "Fixed rate", "Due", pro ? "Collateral" : "Locked", ""]}>
+              <P0Row onOpen={() => setSel({ kind: "p0" })} />
               {data.loans.map((l) => (
-                <LoanRow key={l.loan.id} l={l} pro={pro} />
+                <LoanRow key={l.loan.id} l={l} pro={pro} onOpen={() => setSel({ kind: "loan", id: l.loan.id })} />
               ))}
             </PosTable>
           ) : (
@@ -595,7 +600,7 @@ export function Money({
           {data.deps.length ? (
             <PosTable kind="lend" heads={["Lent", pro ? "APY" : "Rate", "Round ends", "Status", ""]}>
               {data.deps.map((d) => (
-                <DepositRow key={d.vault.id} d={d} />
+                <DepositRow key={d.vault.id} d={d} onOpen={() => setSel({ kind: "dep", vaultId: d.vault.id })} />
               ))}
             </PosTable>
           ) : (
@@ -613,9 +618,10 @@ export function Money({
         (history.length ? (
           <ol className="history">
             {history.slice(0, 60).map((e) => (
-              <li key={e.id}>
+              <li key={e.id} className="history-open" {...rowOpen(() => setSel({ kind: "event", id: e.id }))}>
                 <span className="muted">{day(e.t)}</span>
                 <span>{plain(e.note ?? e.title)}</span>
+                <Glyph name="arrow-right" size={14} />
               </li>
             ))}
           </ol>
@@ -628,6 +634,7 @@ export function Money({
           />
         ))}
 
+      {sel && <Drawer sel={sel} onClose={() => setSel(null)} />}
     </section>
   );
 }
@@ -779,7 +786,7 @@ function Cell({ label, top, sub, tone }: { label: string; top: React.ReactNode; 
   );
 }
 
-function LoanRow({ l, pro }: { l: MyLoan; pro: boolean }) {
+function LoanRow({ l, pro, onOpen }: { l: MyLoan; pro: boolean; onOpen: () => void }) {
   const { state: s } = useStore();
   const { loan, asset } = l;
   const have = s.wallets[YOU]?.[asset] ?? 0;
@@ -787,7 +794,7 @@ function LoanRow({ l, pro }: { l: MyLoan; pro: boolean }) {
   const room = Math.min(1, l.ltv / loan.liqLtv);
   const h = health(l);
   return (
-    <div className={`prow${l.overdue ? " prow-due" : ""}`} role="row">
+    <div className={`prow prow-open${l.overdue ? " prow-due" : ""}`} role="row" {...rowOpen(onOpen)}>
       <div className="pcell pcell-asset" role="cell">
         <Coin asset={asset} size={32} />
         <span>
@@ -820,7 +827,7 @@ function LoanRow({ l, pro }: { l: MyLoan; pro: boolean }) {
   );
 }
 
-function DepositRow({ d }: { d: Deposit }) {
+function DepositRow({ d, onOpen }: { d: Deposit; onOpen: () => void }) {
   const { state: s, act } = useStore();
   const [taking, setTaking] = useState(false);
   const [text, setText] = useState("");
@@ -835,7 +842,7 @@ function DepositRow({ d }: { d: Deposit }) {
         ? { top: money(d.leaving, d.asset), sub: `on its way, by ${d.leavingBy ? day(d.leavingBy) : "round end"}` }
         : { top: "Earning", sub: "renews each round" };
   return (
-    <div className="prow" role="row">
+    <div className="prow prow-open" role="row" {...rowOpen(onOpen)}>
       <div className="pcell pcell-asset" role="cell">
         <Coin asset={d.asset} size={32} />
         <span>
@@ -980,5 +987,211 @@ function RepayButton({
         </Confirm>
       )}
     </>
+  );
+}
+
+/** What the drawer is showing: a loan, a lending position, the Project 0 loan, or one activity. */
+type Sel = { kind: "loan"; id: string } | { kind: "dep"; vaultId: string } | { kind: "p0" } | { kind: "event"; id: number };
+
+/** Opens a row's breakdown when the row itself is clicked, not one of its buttons. */
+const rowOpen = (open: () => void) => ({
+  tabIndex: 0,
+  onClick: (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("button, input, a, .prow-more")) return;
+    open();
+  },
+  onKeyDown: (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && e.target === e.currentTarget) open();
+  },
+});
+
+/** The variable-rate Project 0 loan, as a row in the Borrowing table. */
+function P0Row({ onOpen }: { onOpen: () => void }) {
+  const { state: s } = useStore();
+  const p = p0Loan(s);
+  if (!p) return null;
+  return (
+    <div className="prow prow-open" role="row" {...rowOpen(onOpen)}>
+      <div className="pcell pcell-asset" role="cell">
+        <Coin asset={p.asset} size={32} />
+        <span>
+          <span className="pcell-top">{money(p.debt, p.asset)}</span>
+          <span className="pcell-sub">Project 0 · variable</span>
+        </span>
+      </div>
+      <Cell label="Rate" top={pct(p.rate)} sub="moves every hour" />
+      <Cell label="Due" top="No date" sub="open-ended" />
+      <Cell label="Locked" top={money(p.collateral, p.market)} sub="on Project 0" />
+      <div className="pcell pcell-act" role="cell">
+        <button type="button" className="btn btn-ghost btn-row" data-tour="p0-row" onClick={onOpen}>
+          <Glyph name="lock" size={16} /> Fix my rate
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A position's or an activity's breakdown, in a drawer from the right. */
+function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
+  const { state: s } = useStore();
+  const history = myHistory(s);
+  // An activity opens the loan or the lending position it belongs to, when there is one.
+  let view = sel;
+  if (sel.kind === "event") {
+    const e = history.find((x) => x.id === sel.id);
+    if (e?.loanId && myLoans(s).some((l) => l.loan.id === e.loanId)) view = { kind: "loan", id: e.loanId };
+    else if (e?.vaultId && deposits(s).some((d) => d.vault.id === e.vaultId)) view = { kind: "dep", vaultId: e.vaultId };
+  }
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+
+  let body: React.ReactNode = null;
+  let title = "";
+  if (view.kind === "loan") {
+    const l = myLoans(s).find((x) => x.loan.id === view.id);
+    if (l) {
+      title = "Loan";
+      const { loan, asset } = l;
+      const sell = loan.collateral > 0 ? (l.owed * s.prices[asset]) / (loan.collateral * loan.liqLtv) : 0;
+      body = (
+        <>
+          <DrawerHead asset={asset} figure={money(l.owed, asset)} line={`owed · ${pct(loan.borrowerRate)} fixed`} tone={l.overdue ? "neg" : undefined} />
+          <Facts
+            rows={[
+              ["Borrowed", money(loan.principal, asset)],
+              ["Fixed rate", `${pct(loan.borrowerRate)} a year`],
+              ["Opened", weekday(loan.fundedAt)],
+              ["Due", `${weekday(loan.due)} · ${inDays(loan.due, s.now)}`],
+              ["Last day to repay", moment(l.lastDay)],
+              ["Locked", money(loan.collateral, loan.market)],
+              ["LTV now", `${Math.round(l.ltv * 100)}% · sold at ${Math.round(loan.liqLtv * 100)}%`],
+              [`Sold if ${unit(loan.market)} falls to`, money(sell, "USDC")],
+              ["From", l.vault.name],
+            ]}
+          />
+          <div className="drawer-actions">
+            <RepayButton l={l} />
+          </div>
+          <History items={history.filter((e) => e.loanId === loan.id)} />
+        </>
+      );
+    }
+  } else if (view.kind === "dep") {
+    const d = deposits(s).find((x) => x.vault.id === view.vaultId);
+    if (d) {
+      title = "Lending";
+      body = (
+        <>
+          <DrawerHead asset={d.asset} figure={money(d.value, d.asset)} line={`lent · about ${pct(d.apr)} a year`} />
+          <Facts
+            rows={[
+              ["Rate", `about ${pct(d.apr)} a year`],
+              ["Round ends", `${weekday(d.vault.maturity)} · ${inDays(d.vault.maturity, s.now)}`],
+              ["On its way to you", d.leaving > 1e-6 ? `${money(d.leaving, d.asset)} by ${d.leavingBy ? day(d.leavingBy) : "round end"}` : "–"],
+              ["Ready to move", d.ready > 1e-6 ? money(d.ready, d.asset) : "–"],
+              ["If you ask now, paid by", day(paidByIfAskedNow(s, d.vault))],
+            ]}
+          />
+          <p className="group-title drawer-sub">The Credit Vault</p>
+          <VaultDetails vault={d.vault} />
+          <History items={history.filter((e) => e.vaultId === d.vault.id)} />
+        </>
+      );
+    }
+  } else if (view.kind === "p0") {
+    const p = p0Loan(s);
+    title = "Project 0 loan";
+    // The Fix my rate button and its popup stay in the same place, so its done view survives the loan becoming fixed.
+    body = (
+      <>
+        {p ? (
+          <>
+            <DrawerHead asset={p.asset} figure={money(p.debt, p.asset)} line={`owed · ${pct(p.rate)} and moving`} />
+            <Facts
+              rows={[
+                ["Rate now", `${pct(p.rate)} a year, changes every hour`],
+                ["Interest a month at this rate", `about ${money((p.debt * p.rate) / 12, p.asset)}`],
+                ["Locked", money(p.collateral, p.market)],
+                ["Due", "No date"],
+              ]}
+            />
+            <p className="drawer-note">Fix it: Credit Vaults repay this loan and lend you the same amount at a fixed rate until a date you pick. Your {unit(p.market)} moves with it. All or nothing.</p>
+          </>
+        ) : (
+          <p className="muted">This loan is now fixed. Find it under Borrowing.</p>
+        )}
+        <div className="drawer-actions">
+          <FixRate onDone={onClose} button />
+        </div>
+      </>
+    );
+  } else {
+    const e = history.find((x) => x.id === (view as { id: number }).id);
+    title = "Activity";
+    body = e ? (
+      <>
+        <p className="drawer-event">{plain(e.note ?? e.title)}</p>
+        <Facts rows={[["When", moment(e.t)]]} />
+      </>
+    ) : null;
+  }
+
+  return (
+    <div className="drawer-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="drawer-top">
+          <p className="drawer-title">{title}</p>
+          <button type="button" className="kit-x" aria-label="Close" onClick={onClose}>
+            <Glyph name="x" size={18} />
+          </button>
+        </div>
+        <div className="drawer-body">{body}</div>
+      </aside>
+    </div>
+  );
+}
+
+function DrawerHead({ asset, figure, line, tone }: { asset: AssetId; figure: string; line: string; tone?: "neg" }) {
+  return (
+    <div className="drawer-head">
+      <Coin asset={asset} size={36} />
+      <div>
+        <p className={`drawer-figure${tone ? ` ${tone}` : ""}`}>{figure}</p>
+        <p className="muted">{line}</p>
+      </div>
+    </div>
+  );
+}
+
+function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="dialog-facts drawer-facts">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function History({ items }: { items: { id: number; t: number; title: string; note?: string }[] }) {
+  if (!items.length) return null;
+  return (
+    <div className="drawer-history">
+      <p className="group-title">History</p>
+      <ol>
+        {items.slice(0, 12).map((e) => (
+          <li key={e.id}>
+            <span className="muted">{day(e.t)}</span>
+            <span>{plain(e.note ?? e.title)}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

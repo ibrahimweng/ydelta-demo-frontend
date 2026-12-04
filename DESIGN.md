@@ -149,3 +149,14 @@ Easing `--ease`. 120ms press, 160ms hover, 220 to 300ms panels, about 400ms the 
 - Equal widths in every row of choices, nothing alone on a row?
 - Could any sentence be shorter?
 - Holds at 390px wide? Screenshots on desktop and phone, and every walkthrough passes.
+
+## 13. Screens that follow the live protocol
+
+These follow the protocol repository (yDelta-main) and the original UI (yDelta-UI-main). When they disagree with this simulation, the live code wins.
+
+- **Lend, "Select credit vault".** Each tile is one Credit Vault: its rate, its end date, and the total in it. The selected Vault's details sit in one card right under the tiles: round, what lenders earn, what borrowers pay, how much is lent out and free, what it lends against, max LTV and sale LTV (one pair per Vault, as in the program), where waiting money earns, the curator and fee, and when money taken out is paid.
+- **Borrow, "Credit vaults".** Under the repay dates, the offer book for the chosen date: every Vault whose round ends then, with what it has free, its rate and max LTV, and how much of your amount it lends. The amount fills from the cheapest first and splits across Vaults when one can't lend it all; every part is due on the same date, as in the program's matching. Vaults left out say why.
+- **Curate** (Pro). Create a Pool Vault for other lenders or a Private Vault for your own money. The curator fee is chosen once, at creation, and is at most 20%. Margin and LTV change at once for new loans; open loans keep theirs. There is no pause (that belongs to the protocol admin), and waiting money always sits in Project 0. A Pool Vault shows its lenders and the fee to collect.
+- **Fix my rate** is for borrowers only: it turns a variable Project 0 loan into a fixed loan from Credit Vaults (ConvertP2PoolToFixed), all or nothing, with the collateral moving across. The protocol has no one-step way to move variable lending into a Vault, so the app does not offer one.
+- **Dashboard breakdown.** Clicking a position or an activity opens a drawer from the right: the figure, the facts, the one action (Repay, Fix my rate), the Credit Vault's details for lending, and that position's history.
+- **No Keeper tab.** Keeper jobs are permissionless and run on their own in the test.

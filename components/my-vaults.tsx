@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { AssetId, MarketId, MarketTerms } from '@/lib/sim/types.ts';
-import { advanceTo, claimCuratorFee, createVault, deposit, lendable, publishChange, setLendingPause, takeFrom, vaultById } from '@/lib/sim/engine.ts';
+import { claimCuratorFee, createVault, deposit, nameOf, navPerShare, updateVault, vaultById } from '@/lib/sim/engine.ts';
 import { COLLATERALS, LIMITS, LOAN_ASSETS, PRICING, YOU, myVaults, walletOf, type MyVault } from '@/lib/views';
 import { day, inDays, money, moment, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
@@ -22,8 +22,8 @@ export function MyVaults() {
     <section className="pro-page" aria-labelledby="mine-title">
       <div className="money-head">
         <h2 id="mine-title" className="panel-title">
-          My Vaults
-          <span className="panel-sub">Make your own Vault, set its rules, and lend from it.</span>
+          Curate
+          <span className="panel-sub">Run a Credit Vault: a Pool Vault for other lenders, or a Private Vault for your own money.</span>
         </h2>
         {!creating && (
           <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
@@ -45,7 +45,7 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
   const [asset, setAsset] = useState<AssetId>('USDC');
   const banks = s.banks.filter((b) => b.asset === asset);
   const [bankId, setBankId] = useState(banks[0].id);
-  const [parked, setParked] = useState(false);
+  const [fee, setFee] = useState(0.1);
   const [termDays, setTermDays] = useState(30);
   const [pricing, setPricing] = useState<(typeof PRICING)[number]['id']>('mid');
   const [limit, setLimit] = useState<(typeof LIMITS)[number]['id']>('standard');
@@ -85,15 +85,28 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
             </button>
             <button type="button" className="tile" aria-pressed={kind === 'pool'} onClick={() => setKind('pool')}>
               <span className="tile-name">Open to other lenders</span>
-              <span className="tile-hint">A Pool Vault. Anyone can lend into it. You run it as its curator and earn 10% of its interest.</span>
+              <span className="tile-hint">A Pool Vault. Anyone can lend into it. You curate it and earn a share of its interest.</span>
             </button>
           </div>
+          {kind === 'pool' && (
+            <>
+              <div className="choices" role="radiogroup" aria-label="Your fee" data-tour="vault-fee">
+                {[0.05, 0.1, 0.15, 0.2].map((f) => (
+                  <button key={f} type="button" role="radio" aria-checked={fee === f} className="choice" onClick={() => setFee(f)}>
+                    <span className="choice-label">{Math.round(f * 100)}% fee</span>
+                    <span className="choice-hint muted-hint">of loan interest</span>
+                  </button>
+                ))}
+              </div>
+              <p className="field-note">Set once. It can&apos;t change after the Vault is made.</p>
+            </>
+          )}
         </div>
 
         <div className="step">
           <p className="step-label">
             <span className="step-n">2</span>Which coin, and where does waiting money sit?
-            <Hint>Money not lent yet sits in a Project 0 pool and earns there. Or keep it parked: it earns nothing, but carries no Project 0 risk.</Hint>
+            <Hint>Money not lent yet sits in a Project 0 pool and earns there.</Hint>
           </p>
           <div className="tiles" data-tour="vault-coin">
             {LOAN_ASSETS.map((a) => (
@@ -105,15 +118,11 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
           </div>
           <div className="choices" role="radiogroup" aria-label="Where waiting money sits">
             {banks.map((b) => (
-              <button key={b.id} type="button" role="radio" aria-checked={!parked && b.id === bank.id} className="choice" onClick={() => { setBankId(b.id); setParked(false); }}>
+              <button key={b.id} type="button" role="radio" aria-checked={b.id === bank.id} className="choice" onClick={() => setBankId(b.id)}>
                 <span className="choice-label">{b.venue}</span>
                 <span className="choice-hint">earns {pct(b.rate)}</span>
               </button>
             ))}
-            <button type="button" role="radio" aria-checked={parked} className="choice" onClick={() => setParked(true)}>
-              <span className="choice-label">Parked</span>
-              <span className="choice-hint muted-hint">earns nothing</span>
-            </button>
           </div>
         </div>
 
@@ -188,11 +197,11 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
         </p>
         <Line label="Lenders earn from" value={`${pct(lenderFrom)} a year`} tone="pos" />
         <Line label="Borrowers pay from" value={`${pct(borrowFrom)} a year`} />
-        <Line label="Waiting money" value={parked ? 'parked, earns nothing' : `${bank.venue}, earns ${pct(bank.rate)}`} />
+        <Line label="Waiting money" value={`${bank.venue}, earns ${pct(bank.rate)}`} />
         <Line label="Lends against" value={chosen.length ? chosen.map(unit).join(', ') : 'nothing yet'} />
-        {kind === 'pool' && <Line label="Your fee" value="10% of interest" />}
+        {kind === 'pool' && <Line label="Your fee" value={`${Math.round(fee * 100)}% of interest`} />}
         <p className="summary-note">
-          You can change the rules later. Changes wait for the next round, with at least three days&apos; notice, so lenders can leave first.
+          You can change the margin and LTV any time. New loans use the new rules; open loans keep theirs.{kind === 'pool' ? ' Your fee is fixed.' : ''}
         </p>
         <button type="button" className="btn btn-primary btn-block" data-tour="vault-create" disabled={!chosen.length} onClick={() => setAsking(true)}>
           Create Vault
@@ -216,13 +225,14 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
           }}
           onConfirm={() => {
             const markets: Partial<Record<MarketId, MarketTerms>> = Object.fromEntries(chosen.map((c) => [c, terms]));
-            const ok = act((st) => createVault(st, YOU, { kind, bankId: bank.id, termDays, idleVenue: parked ? 'cash' : 'p0', curve, markets }));
+            const ok = act((st) => createVault(st, YOU, { kind, bankId: bank.id, termDays, idleVenue: 'p0', curve, markets, curatorFee: fee }));
             created.current = ok;
             return ok;
           }}
           done={{ title: 'Vault created', amount: unit(asset), text: `${termDays}-day rounds`, rows: [{ label: 'Next', value: 'Put money in to start lending' }] }}
         >
           <Line label={<><Glyph name={kind === 'private' ? 'user' : 'users'} size={15} /> Whose money</>} value={kind === 'private' ? 'Just yours' : 'Open to others'} />
+          {kind === 'pool' && <Line label={<><Glyph name="percent" size={15} /> Your fee</>} value={`${Math.round(fee * 100)}%, fixed`} />}
           <Line label={<><Glyph name="percent" size={15} /> Borrowers pay from</>} value={`${pct(borrowFrom)} a year`} tone="pos" />
           <Line label={<><Glyph name="shield-check" size={15} /> Lends against</>} value={chosen.map(unit).join(', ')} />
         </Confirm>
@@ -249,7 +259,7 @@ function VaultCard({ v }: { v: MyVault }) {
           <Coin asset={asset} size={30} />
           <div>
             <p className="card-title">
-              {vault.name} <span className="pill-tag">{pool ? 'Pool · you curate it' : 'Private'}</span>
+              {vault.name} <span className="pill-tag">{pool ? `Pool · you curate it · ${Math.round(vault.curatorFee * 100)}% fee` : 'Private'}</span>
             </p>
             <p className="muted small">
               {vault.termDays}-day rounds · waiting money {vault.idleVenue === 'cash' ? 'parked' : `in ${s.banks.find((b) => b.id === vault.bankId)!.venue}`} · lends against{' '}
@@ -305,6 +315,7 @@ function VaultCard({ v }: { v: MyVault }) {
         )}
       </div>
 
+      {pool && <Lenders v={v} />}
       <Rules v={v} />
 
       {asking && (
@@ -325,34 +336,67 @@ function VaultCard({ v }: { v: MyVault }) {
   );
 }
 
-/** Changing a Vault's margin or pausing it: the curator's two levers, with the notice the protocol gives lenders. */
+/** Who lends in a Pool Vault you curate, and how much each has in it. */
+function Lenders({ v }: { v: MyVault }) {
+  const { state: s } = useStore();
+  const vault = v.vault;
+  const nav = navPerShare(s, vault);
+  const rows = Object.entries(vault.seats)
+    .map(([who, seat]) => ({ who, value: seat.shares * nav }))
+    .filter((r) => r.value > 1e-9)
+    .sort((a, b) => b.value - a.value);
+  if (!rows.length) return null;
+  return (
+    <div className="lenders">
+      <p className="group-title">Lenders</p>
+      {rows.map((r) => (
+        <div key={r.who} className="lender-row">
+          <span>{r.who === YOU ? 'You' : nameOf(r.who)}</span>
+          <span className="num">{money(r.value, v.asset)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The curator's levers, as in the live program: margin and LTV change at
+ * once for new loans. Open loans keep the terms they were made on.
+ */
 function Rules({ v }: { v: MyVault }) {
   const { act } = useStore();
   const [open, setOpen] = useState(false);
   const vault = v.vault;
-  const pending = vault.pending;
+  const markets = Object.keys(vault.settings.markets) as MarketId[];
+  const now = vault.settings.markets[markets[0]];
+  const setLimit = (terms: MarketTerms) =>
+    act(
+      (st) => {
+        const cur = vaultById(st, vault.id).settings;
+        return updateVault(st, vault.id, YOU, { ...cur, markets: Object.fromEntries(markets.map((m) => [m, terms])) }, `max LTV ${Math.round(terms.maxLtv * 100)}%`);
+      },
+      { text: `Done. New loans use max LTV ${Math.round(terms.maxLtv * 100)}%. Open loans keep theirs.` },
+    );
   return (
     <div className="rules">
       <button type="button" className="link" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
         Change the rules {open ? '▴' : '▾'}
       </button>
-      {pending && (
-        <p className="card-info">
-          A change is waiting: {pending.note}. It applies from {weekday(pending.appliesAt)}.
-        </p>
-      )}
       {open && (
         <div className="rules-body">
-          <p className="muted small">New margin. It applies from the start of a round, with at least three days&apos; notice, so lenders can leave first. Open loans keep their rate.</p>
-          <div className="choices">
+          <p className="muted small">Changes apply at once to new loans. Open loans keep theirs.</p>
+          <p className="field-label">Margin</p>
+          <div className="choices" role="radiogroup" aria-label="Margin">
             {PRICING.map((p) => (
               <button
                 key={p.id}
                 type="button"
+                role="radio"
+                aria-checked={JSON.stringify(vault.settings.curve) === JSON.stringify(p.curve)}
                 className="choice"
                 onClick={() =>
-                  act((st) => publishChange(st, vault.id, { ...vaultById(st, vault.id).settings, curve: p.curve }, `margin set to ${p.label.toLowerCase()}`), {
-                    text: `Published. The new margin applies from the next round.`,
+                  act((st) => updateVault(st, vault.id, YOU, { ...vaultById(st, vault.id).settings, curve: p.curve }, `margin set to ${p.label.toLowerCase()}`), {
+                    text: `Done. New loans use the ${p.label.toLowerCase()}.`,
                   })
                 }
               >
@@ -360,17 +404,15 @@ function Rules({ v }: { v: MyVault }) {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() =>
-              act((st) => setLendingPause(st, vault.id, !vaultById(st, vault.id).lendingPaused), {
-                text: vault.lendingPaused ? 'Lending starts again in an hour.' : 'New lending is paused. Open loans and repayments carry on.',
-              })
-            }
-          >
-            {vault.lendingPaused ? 'Start lending again' : 'Pause new lending'}
-          </button>
+          <p className="field-label">LTV</p>
+          <div className="choices" role="radiogroup" aria-label="LTV">
+            {LIMITS.map((l) => (
+              <button key={l.id} type="button" role="radio" aria-checked={!!now && now.maxLtv === l.terms.maxLtv} className="choice" onClick={() => setLimit(l.terms)}>
+                <span className="choice-label">{l.label}</span>
+                <span className="choice-hint muted-hint">sold at {Math.round(l.terms.liqLtv * 100)}%</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>

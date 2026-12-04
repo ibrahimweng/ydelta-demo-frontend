@@ -7,6 +7,7 @@ import { LOAN_ASSETS, YOU, earnedBy, lendChoices, paidByIfAskedNow, walletOf } f
 import { day, dollarsShort, inDays, money, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Glyph } from './glyph';
+import { VaultDetails } from './vault-details';
 import { AmountField, Coin, Confirm, Hint, Line, trim, unit, type Done } from './ui';
 
 const START_AMOUNT: Record<AssetId, number> = { USDC: 1000, SOL: 10, BTC: 0.01, JITOSOL: 5 };
@@ -80,12 +81,13 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
 
         <div className="step">
           <p className="step-label">
-            <span className="step-n">2</span>For how long?
-            <Hint>Each Vault lends in rounds of 7, 30 or 60 days. Every loan in a round ends on the same date.</Hint>
+            <span className="step-n">2</span>Select credit vault
+            <Hint>Each Credit Vault lends in rounds of 7, 30 or 60 days. Every loan in a round ends on the same date.</Hint>
           </p>
           <div className="terms" data-tour="lend-term">
             {terms.map((t) => {
-              const best = t.options.find((o) => o.open) ?? t.options[0];
+              // The Vault this tile stands for: the one picked, or the best open one.
+              const best = (t.termDays === term?.termDays ? choice : undefined) ?? t.options.find((o) => o.open) ?? t.options[0];
               return (
                 <button
                   key={t.termDays}
@@ -100,7 +102,8 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
                 >
                   <span className="term-days">{t.termDays} days</span>
                   <span className="term-rate">{pct(best.apr)}</span>
-                  <span className="term-meta">a year · round ends {day(best.ends)}</span>
+                  <span className="term-meta">a year · ends {day(best.ends)}</span>
+                  <span className="term-total">{dollarsShort(best.deposited * s.prices[asset])} in this Vault</span>
                 </button>
               );
             })}
@@ -108,12 +111,12 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
           {term && term.options.length > 1 && (
             <div className="where">
               <button type="button" className="link" aria-expanded={showWhere} onClick={() => setShowWhere((x) => !x)}>
-                Where waiting money earns: <strong>{choice?.venue}</strong> {showWhere ? '▴' : '▾'}
+                {term.options.length} Vaults for {term.termDays} days · picked: <strong>{choice?.venue}</strong> {showWhere ? '▴' : '▾'}
               </button>
               {showWhere && (
                 <div className="where-list">
                   <p className="muted small">
-                    Money not lent yet sits in a Project 0 pool and earns there. Each choice is its own Vault with its own rate and date.
+                    Each is its own Credit Vault, named for where its waiting money earns.
                   </p>
                   {term.options.map((o) => (
                     <button
@@ -133,6 +136,7 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
               )}
             </div>
           )}
+          {choice && <VaultDetails vault={choice.vault} />}
         </div>
 
         <div className="step" data-tour="lend-amount">

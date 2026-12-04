@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AssetId, MarketId } from '@/lib/sim/types.ts';
-import { convert, take } from '@/lib/sim/engine.ts';
+import type { AssetId, MarketId, TakePlan } from '@/lib/sim/types.ts';
+import { assetOf, borrowerQuote, convert, lendable, lendingBlock, take } from '@/lib/sim/engine.ts';
 import { ANY_RATE, COLLATERALS, LOAN_ASSETS, YOU, bestMaxLtv, borrowOptions, defaultOption, fixOptions, p0Loan, salePrice, walletOf } from '@/lib/views';
 import { day, inDays, money, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
@@ -180,6 +180,16 @@ function NewLoan({ onDone }: { onDone: () => void }) {
             <p className="empty-line">{problem ?? 'No dates available.'}</p>
           )}
         </div>
+
+        {option && (
+          <div className="step">
+            <p className="step-label">
+              <span className="step-n">4</span>Credit vaults
+              <Hint>Every Vault whose round ends on your date. Your amount is taken from the cheapest first; if one can&apos;t lend it all, the next lends the rest.</Hint>
+            </p>
+            <VaultSplit asset={asset} market={market} due={option.due} plan={option.plan} amount={amount} />
+          </div>
+        )}
       </div>
 
       <aside className="summary" aria-label="What it costs" data-tour="borrow-summary">
@@ -256,7 +266,8 @@ function NewLoan({ onDone }: { onDone: () => void }) {
  * at the top of Borrow. Fixing happens in the popup, so nothing on the page
  * moves while you choose.
  */
-function FixRate({ onDone }: { onDone: () => void }) {
+/** `button`: just the Fix my rate button and its popup, for the loan's breakdown on the Dashboard. */
+export function FixRate({ onDone, button }: { onDone: () => void; button?: boolean }) {
   const { state: s, act } = useStore();
   const live = p0Loan(s);
   const liveOptions = useMemo(() => fixOptions(s), [s]);
@@ -273,7 +284,12 @@ function FixRate({ onDone }: { onDone: () => void }) {
 
   return (
     <>
-      {live && liveOptions.length > 0 && (
+ {button && live && liveOptions.length > 0 && (
+        <button type="button" className="btn btn-primary btn-block" data-tour="fix-open" onClick={() => setOpen(true)}>
+          <Glyph name="lock" size={15} /> Fix my rate
+        </button>
+      )}
+      {!button && live && liveOptions.length > 0 && (
       <div className="fix" role="region" aria-label="Your Project 0 loan" data-tour="fix-prompt">
         <span className="fix-icon" aria-hidden>
           <Glyph name="trending-up" size={18} />
@@ -339,5 +355,63 @@ function FixRate({ onDone }: { onDone: () => void }) {
         </Confirm>
       )}
     </>
+  );
+}
+
+/**
+ * The offer book for one repay date, after Jupiter's: each Credit Vault that
+ * could lend, what it has free, its rate and limit, and how much of your
+ * amount it lends. Cheapest first, the way the loan fills.
+ */
+function VaultSplit({ asset, market, due, plan, amount }: { asset: AssetId; market: MarketId; due: number; plan: TakePlan; amount: number }) {
+  const { state: s } = useStore();
+  const rows = s.vaults
+    .filter((v) => assetOf(s, v) === asset && v.settings.markets[market] && v.maturity === due)
+    .map((v) => {
+      const fill = plan.fills.find((f) => f.vaultId === v.id);
+      const skip = plan.skips.find((k) => k.vaultId === v.id);
+      return {
+        v,
+        fill,
+        why: fill ? null : (skip?.reason ?? lendingBlock(s, v, market) ?? 'Not needed: the cheaper Vaults cover it'),
+        rate: fill ? fill.borrowerRate : borrowerQuote(s, v),
+        free: lendable(v),
+        maxLtv: v.settings.markets[market]!.maxLtv,
+      };
+    })
+    .sort((a, b) => Number(!!b.fill) - Number(!!a.fill) || a.rate - b.rate);
+  const used = rows.filter((r) => r.fill).length;
+  return (
+    <div className="vsplit" data-tour="borrow-vaults">
+      <div className="vsplit-head" role="row">
+        <span>Credit vault</span>
+        <span>Free to lend</span>
+        <span>Rate</span>
+        <span>Max LTV</span>
+        <span>You take</span>
+      </div>
+      {rows.map((r) => (
+        <div key={r.v.id} className={`vsplit-row${r.fill ? ' is-used' : ''}`} role="row">
+          <span className="vsplit-vault">
+            <span className={`vsplit-dot${r.fill ? ' on' : ''}`} aria-hidden />
+            <span>
+              <span className="pcell-top">{r.v.name}</span>
+              <span className="pcell-sub">{r.v.kind === 'pool' ? 'Pool Vault' : 'Private Vault'}</span>
+            </span>
+          </span>
+          <span className="vsplit-num" data-label="Free">{money(r.free, asset, { cents: false })}</span>
+          <span className="vsplit-num" data-label="Rate">{pct(r.rate)}</span>
+          <span className="vsplit-num" data-label="Max LTV">{Math.round(r.maxLtv * 100)}%</span>
+          <span className="vsplit-num vsplit-take" data-label="You take">
+            {r.fill ? money(r.fill.amount, asset) : <span className="muted small">{r.why}</span>}
+          </span>
+        </div>
+      ))}
+      <p className="vsplit-foot">
+        {used > 1
+          ? `Your ${money(amount, asset)} comes from ${used} Vaults, at ${pct(plan.avgBorrowerRate)} on average. All of it is due on ${weekday(due)}.`
+          : `One Vault lends all of your ${money(amount, asset)}.`}
+      </p>
+    </div>
   );
 }

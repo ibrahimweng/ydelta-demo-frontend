@@ -9,7 +9,6 @@ import { deposits, myLoans, walletDollars } from '@/lib/views';
 import { inDays, money, weekday } from '@/lib/format';
 import { Brand } from './brand';
 import { Borrow } from './borrow';
-import { Keeper } from './keeper';
 import { Lend, type LendIntent } from './lend';
 import { Money } from './money';
 import { MyVaults } from './my-vaults';
@@ -32,7 +31,6 @@ const TAB_ICON: Record<Tab, GlyphName> = {
   money: 'wallet',
   vaults: 'layers',
   mine: 'vault',
-  keeper: 'wrench',
 };
 
 export function AppHome() {
@@ -129,7 +127,6 @@ function Home() {
           {tab === 'money' && <Money go={setTab} pro={pro} />}
           {tab === 'vaults' && <AllVaults onLend={lendInto} />}
           {tab === 'mine' && <MyVaults />}
-          {tab === 'keeper' && <Keeper />}
         </main>
         <ToastView />
       </div>

@@ -25,7 +25,7 @@ import {
   vaultById,
 } from './sim/engine.ts';
 import { DAY, YEAR } from './sim/rates.ts';
-import { borrowerQuote, lenderQuote, lentShare, openLoans } from './sim/engine.ts';
+import { borrowerQuote, lendable, lenderQuote, lentShare, nameOf, openLoans } from './sim/engine.ts';
 import type { CurvePoint, MarketTerms } from './sim/types.ts';
 
 
@@ -309,6 +309,56 @@ export function allVaults(s: State): VaultRow[] {
       mine: v.curator === YOU,
     }))
     .sort((a, b) => LOAN_ASSETS.indexOf(a.asset) - LOAN_ASSETS.indexOf(b.asset) || a.vault.termDays - b.vault.termDays || b.deposits - a.deposits);
+}
+
+/** Everything worth knowing about one Vault before lending into it. */
+export interface VaultDetail {
+  vault: Vault;
+  asset: AssetId;
+  kind: 'Pool Vault' | 'Private Vault';
+  termDays: number;
+  ends: number;
+  lenderApr: number;
+  borrowerApr: number;
+  lent: number;
+  total: number;
+  lendable: number;
+  markets: MarketId[];
+  maxLtv: number;
+  liqLtv: number;
+  venue: string;
+  venueRate: number;
+  curator: string;
+  curatorFee: number;
+  paidBy: number;
+  loans: number;
+}
+
+export function vaultDetail(s: State, v: Vault): VaultDetail {
+  const markets = Object.keys(v.settings.markets) as MarketId[];
+  const first = markets.length ? v.settings.markets[markets[0]]! : { maxLtv: 0, liqLtv: 0 };
+  const bank = bankOf(s, v);
+  return {
+    vault: v,
+    asset: assetOf(s, v),
+    kind: v.kind === 'pool' ? 'Pool Vault' : 'Private Vault',
+    termDays: v.termDays,
+    ends: v.maturity,
+    lenderApr: blendedApr(s, v),
+    borrowerApr: borrowerQuote(s, v),
+    lent: lentShare(s, v),
+    total: principalOf(v),
+    lendable: lendable(v),
+    markets,
+    maxLtv: first.maxLtv,
+    liqLtv: first.liqLtv,
+    venue: v.idleVenue === 'cash' ? 'Parked' : bank.venue,
+    venueRate: v.idleVenue === 'cash' ? 0 : bank.rate,
+    curator: nameOf(v.curator),
+    curatorFee: v.kind === 'pool' ? v.curatorFee : 0,
+    paidBy: paidBy(v, s.now),
+    loans: s.loans.filter((l) => l.vaultId === v.id && l.status === 'open').length,
+  };
 }
 
 export interface MyVault {

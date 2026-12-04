@@ -136,8 +136,7 @@ export default function Landing() {
                 ['Borrow', '/app?tab=borrow'],
                 ['Dashboard', '/app?tab=money'],
                 ['All Vaults', '/app?tab=vaults'],
-                ['My Vaults', '/app?tab=mine'],
-                ['Keeper', '/app?tab=keeper'],
+                ['Curate', '/app?tab=mine'],
               ]}
             />
             <FootCol

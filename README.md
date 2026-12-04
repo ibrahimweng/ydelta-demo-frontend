@@ -3,9 +3,9 @@
 A landing page and a test version of the yDelta app. Visitors lend, borrow and switch a loan to a fixed rate with a test wallet, then skip ahead to the due date to see what happens. No wallet to connect and no real money.
 
 - `/`: the landing page.
-- `/app`: the app. **Simple** has Lend, Borrow and Dashboard. **Pro** adds All Vaults, My Vaults (create and run your own Vault) and Keeper, plus Market moves to change prices, rates and time.
+- `/app`: the app. **Simple** has Lend, Borrow and Dashboard. **Pro** adds All Vaults and Curate (create and run your own Vault, or a Pool Vault for other lenders). Test mode, next to the logo, moves prices, rates and time.
 
-Every tab offers a short guided walkthrough the first time it is opened; **?** in the top bar replays any of them. The **test clock** (the date at the top, and on the Dashboard and My Vaults) lets you drag forward and watch every figure roll to that day before you commit with **Go**. Each confirmation shows a line drawing of what is about to happen, and the wallet shows what each action used and what is left.
+Clicking a position on the Dashboard opens its breakdown. Every tab offers a short guided walkthrough the first time it is opened; **?** in the top bar replays any of them. The **test clock** (the date at the top, and on the Dashboard and My Vaults) lets you drag forward and watch every figure roll to that day before you commit with **Go**. Each confirmation shows a line drawing of what is about to happen, and the wallet shows what each action used and what is left.
 
 ## Run it on your computer
 
@@ -53,7 +53,6 @@ Icons are from Beetle Glyphs (core set, ISC licence: `LICENSE-glyphs-core.txt`),
 | `components/time.tsx` | The test clock: drag or step a day to look ahead, live figures, Go to move |
 | `components/vaults.tsx` | Pro: All Vaults |
 | `components/my-vaults.tsx` | Pro: create and run your own Vault |
-| `components/keeper.tsx` | Pro: run the protocol's jobs for a fee |
 | `components/moves.tsx` | Pro: move prices, rates and time |
 | `components/tour.tsx`, `lib/tours.ts` | The guided walkthroughs |
 | `components/art.tsx` | The line drawings in the confirmations |

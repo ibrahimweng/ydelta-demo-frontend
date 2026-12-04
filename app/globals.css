@@ -6827,7 +6827,7 @@ body:has(.landing) {
   background: var(--bg-control);
 }
 
-.app :is(.tile, .term, .offer, .choice, .where-row):hover:not(:disabled) {
+.app :is(.tile, .term, .offer, .choice, .where-row):hover:not(:disabled):not([aria-pressed='true']):not([aria-checked='true']) {
   border-color: transparent;
   background: var(--bg-selected);
 }
@@ -7456,4 +7456,440 @@ body:has(.landing) {
   .prow .pcell:not(.pcell-asset) .pcell-sub {
     white-space: normal;
   }
+}
+
+/* ── Credit Vault details: one card under the Vault tiles. ─────────────── */
+.app .term-total {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vdetail {
+  display: grid;
+  gap: 20px;
+  margin-top: 4px;
+  padding: 20px;
+  border-radius: 10px;
+  background: var(--bg-control);
+}
+
+.vdetail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.vdetail-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vdetail-name > span:last-child,
+.vdetail-total {
+  display: grid;
+  gap: 4px;
+}
+
+.vdetail-name strong {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.vdetail-name .muted,
+.vdetail-total .muted {
+  font-size: 12px;
+}
+
+.vdetail-total {
+  justify-items: end;
+}
+
+.vdetail-total strong {
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.vdetail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 16px;
+  margin: 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.vdetail-grid > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vdetail-grid dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.vdetail-grid dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.vdetail-grid dd.muted {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.vdetail-coins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.vdetail-coins > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .vdetail {
+    padding: 16px;
+  }
+
+  .vdetail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ── Borrow: the Credit Vaults for the chosen date, as an offer book. ──── */
+.vsplit {
+  padding: 4px 16px 16px;
+  border-radius: 10px;
+  background: var(--bg-control);
+}
+
+.vsplit-head,
+.vsplit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.3fr);
+  align-items: center;
+  column-gap: 12px;
+}
+
+.vsplit-head {
+  height: 44px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.vsplit-head span:not(:first-child),
+.vsplit-num {
+  text-align: right;
+}
+
+.vsplit-row {
+  min-height: 60px;
+  padding: 10px 0;
+  font-size: 14px;
+}
+
+.vsplit-row + .vsplit-row {
+  border-top: 1px solid var(--line);
+}
+
+.vsplit-row:not(.is-used) .vsplit-num,
+.vsplit-row:not(.is-used) .pcell-top {
+  color: var(--text-3);
+}
+
+.vsplit-vault {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vsplit-vault > span:last-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vsplit-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+}
+
+.vsplit-dot.on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.vsplit-num {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.vsplit-take .muted {
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.vsplit-foot {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .vsplit-head {
+    display: none;
+  }
+
+  .vsplit-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 10px;
+  }
+
+  .vsplit-vault {
+    grid-column: 1 / -1;
+  }
+
+  .vsplit-num {
+    display: grid;
+    gap: 2px;
+    text-align: left;
+  }
+
+  .vsplit-num::before {
+    color: var(--text-3);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    content: attr(data-label);
+  }
+
+  .vsplit-take {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── Rows that open a breakdown. ──────────────────────────────────────── */
+.prow-open {
+  cursor: pointer;
+}
+
+.ptable .prow-open:hover {
+  margin: 0 -20px;
+  padding-right: 20px;
+  padding-left: 20px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.history-open {
+  cursor: pointer;
+}
+
+.history-open .glyph {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+.history-open:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* ── Breakdown drawer, from the right. ────────────────────────────────── */
+.drawer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.5);
+  animation: fade 160ms var(--ease);
+}
+
+.drawer {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  width: min(460px, 100vw);
+  height: 100%;
+  background: var(--bg-control);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), -6px 0 32px rgba(0, 0, 0, 0.35);
+  animation: drawer-in 260ms var(--ease);
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+.drawer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.drawer-title {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.drawer-body {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  overflow-y: auto;
+  padding: 24px 20px 32px;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.drawer-figure {
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.drawer-figure.neg {
+  color: var(--neg);
+}
+
+.drawer-facts {
+  background: var(--bg-card);
+}
+
+.drawer-actions {
+  display: grid;
+}
+
+.drawer-actions .btn {
+  height: 44px;
+}
+
+.drawer-note {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.drawer-sub {
+  margin-bottom: -12px;
+}
+
+.drawer .vdetail {
+  margin-top: 0;
+  background: var(--bg-card);
+}
+
+.drawer .vdetail-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.drawer-history ol {
+  display: grid;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drawer-history li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.drawer-event {
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* ── Curate: lenders in a Pool Vault. ─────────────────────────────────── */
+.lenders {
+  display: grid;
+  gap: 4px;
+}
+
+.lenders .group-title {
+  margin-bottom: 8px;
+}
+
+.lender-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.rules-body .field-label {
+  margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  .drawer {
+    width: 100vw;
+  }
+
+  .ptable .prow-open:hover {
+    margin: 0 -16px;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}
+
+.app .history {
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg-card);
+}
+
+.app .history li.history-open {
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.app .history li:first-child {
+  border-top: 0;
 }

@@ -4,7 +4,6 @@
  * the thing it asked for has happened, or when you press Next.
  */
 import type { State } from './sim/types.ts';
-import { keeperActions } from './sim/engine.ts';
 import type { Tab } from './tabs';
 import { deposits, myLoans, myVaults } from './views';
 
@@ -102,7 +101,6 @@ export const TOURS: Tour[] = [
     pro: true,
     name: 'Run your own Vault',
     blurb: 'Create a Vault, put money in, and watch it lend at your rate.',
-    next: 'keeper',
     steps: [
       { tab: 'mine', target: 'vault-kind', title: 'Whose money', body: '“Just mine” lends only your money. “Open to other lenders” makes you a curator who earns a fee. Pick one.', click: true },
       { target: 'vault-coin', title: 'Coin', body: 'Pick the coin your Vault lends.', click: true },
@@ -110,7 +108,7 @@ export const TOURS: Tour[] = [
       { target: 'vault-price', title: 'Your margin', body: 'Your rate is the Project 0 rate plus your margin. Higher earns more per loan but may lend slower.' },
       { target: 'vault-markets', title: 'What you lend against', body: 'Pick what borrowers can put up, and how much of its value you’ll lend.' },
       { target: 'vault-create', title: 'Create it', body: 'Press Create Vault, then confirm.', click: true },
-      { target: '.dialog', title: 'Confirm', body: 'You can change these rules later, with notice to lenders.', until: (s, at) => myVaults(s).length > myVaults(at).length },
+      { target: '.dialog', title: 'Confirm', body: 'You can change the margin and LTV later. New loans use a change at once.', until: (s, at) => myVaults(s).length > myVaults(at).length },
       { target: '.dialog-done', title: 'Created', body: 'Your Vault is ready. Close this to put money in.', click: true },
       { target: 'vault-add-btn', title: 'Put money in', body: 'A Vault lends what’s in it. Put some of your test money in.', click: true },
       { target: '.dialog', title: 'Confirm', body: 'It earns while it waits, and lends at your rate when a borrower takes it.', until: (s, at) => vaultMoney(s) > vaultMoney(at) + 1e-9 },
@@ -122,22 +120,6 @@ export const TOURS: Tour[] = [
       { target: '.kit', title: 'Look ahead to the round end', body: 'Tap the mark and watch your Vault through the round. Press Go and confirm: the borrower repays and a new round starts.', until: (s, at) => s.now > at.now },
       { target: 'kit-back', title: 'Round done', body: 'Close Test mode and see your Vault.', click: true },
       { title: 'That’s running a Vault', body: 'You set the rules, your Vault lent at your rate, and it was repaid. A Pool Vault works the same way, with other people’s money and a fee for you.' },
-    ],
-  },
-  {
-    id: 'keeper',
-    tab: 'keeper',
-    pro: true,
-    name: 'Run a keeper job',
-    blurb: 'Run one of the protocol’s jobs yourself and earn the fee.',
-    steps: [
-      { tab: 'keeper', target: 'keeper-auto', title: 'The automatic service', body: 'yDelta runs every job as soon as it’s due. Turn it off so jobs wait for you.', until: (s) => !s.keeperAuto },
-      { target: 'kit-pill', title: 'Make something happen', body: 'Jobs come from prices moving and time passing. Open Test mode to move them.', click: true },
-      { target: 'kit-tab-market', title: 'Market', body: 'Open Market.', click: true },
-      { target: '.kit', title: 'Move the market', body: 'Drop SOL by 25%, or move time on an hour, then confirm. Either creates work.', until: (s) => keeperActions(s).length > 0 },
-      { target: 'kit-back', title: 'Back to Keeper', body: 'A job is waiting. Open Keeper to see it.', click: true },
-      { tab: 'keeper', target: 'keeper-run', title: 'Run a job', body: 'Each job says what it does and what it pays. Run one.', until: (s, at) => (s.youKeeper ?? 0) > (at.youKeeper ?? 0) || keeperActions(s).length < keeperActions(at).length },
-      { title: 'That’s a keeper', body: 'Anyone can run these jobs. It keeps loans safe and lenders paid. Turn the service back on whenever you like.' },
     ],
   },
 ];

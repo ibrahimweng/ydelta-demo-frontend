@@ -32,10 +32,10 @@ const ROLES: Role[] = [
     id: 'private',
     name: 'Private lenders',
     line: 'Lend your own money, on your own rules.',
-    what: 'Create a Vault only you put money into. Pick the coin, how long, your margin and what borrowers can put up, and decide who can borrow.',
+    what: 'Create a Vault only you put money into. Pick the coin, how long, your margin and what borrowers can put up.',
     facts: [
       ['Who lends', 'Only you'],
-      ['Pause', 'Any time'],
+      ['Rules', 'Change any time'],
     ],
     href: '/app?tab=mine',
     cta: 'Create a Vault',
@@ -46,23 +46,11 @@ const ROLES: Role[] = [
     line: 'Run a Vault for other lenders and earn a fee.',
     what: 'Open your Vault to anyone. Lenders bring the money, you set the rules, and a share of the interest comes back to you.',
     facts: [
-      ['Your fee', '10% of the interest'],
-      ['Rule changes', 'Start next round'],
+      ['Your fee', 'Up to 20%, set once'],
+      ['Rule changes', 'Apply to new loans'],
     ],
     href: '/app?tab=mine',
     cta: 'Start a Pool Vault',
-  },
-  {
-    id: 'keeper',
-    name: 'Keepers',
-    line: 'Keep the market running and get paid for it.',
-    what: 'Some jobs need doing on time: ending a round, paying lenders back, and selling what was put up when a loan isn’t repaid. Anyone can do them.',
-    facts: [
-      ['You earn', '2% of what a sale repays'],
-      ['Run', 'Yourself, or on auto'],
-    ],
-    href: '/app?tab=keeper',
-    cta: 'Open Keeper',
   },
 ];
 

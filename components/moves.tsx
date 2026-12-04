@@ -10,7 +10,7 @@ import { unit } from './ui';
 
 const PRICED: MarketId[] = ['SOL', 'BTC', 'JITOSOL'];
 
-/** The buttons that move the market: prices, Project 0 rates and time. Used in the top bar and on Keeper. */
+/** The buttons that move the market: prices, Project 0 rates and time. Used in Test mode. */
 export interface MoveAction {
   /** What the button does, as a question for the confirm step. */
   ask: string;

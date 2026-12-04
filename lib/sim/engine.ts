@@ -608,6 +608,8 @@ export interface NewVault {
   idleVenue: 'p0' | 'cash';
   curve: VaultSettings['curve'];
   markets: VaultSettings['markets'];
+  /** A Pool Vault's share of loan interest. Set once, at creation; at most 20%, as in the live program. */
+  curatorFee?: number;
 }
 
 /**
@@ -622,6 +624,8 @@ export function createVault(s0: State, who: string, x: NewVault): Result {
   if (!bank) return fail('Pick where waiting money earns.');
   if (![7, 30, 60].includes(x.termDays)) return fail('Terms run 7, 30, or 60 days.');
   if (!Object.values(x.markets).some(Boolean)) return fail('Pick at least one thing borrowers can put up.');
+  const fee = x.kind === 'pool' ? (x.curatorFee ?? 0.1) : 0;
+  if (fee < 0 || fee > 0.2 + 1e-9) return fail('The curator fee is at most 20%.');
   for (const [m, t] of Object.entries(x.markets)) {
     if (!t) continue;
     if (m === bank.asset) return fail('A Vault cannot lend against the coin it lends.');
@@ -639,7 +643,7 @@ export function createVault(s0: State, who: string, x: NewVault): Result {
     name: `${x.kind === 'private' ? 'My' : 'My Pool'} ${UNIT[bank.asset]} Vault${mine > 1 ? ` ${mine}` : ''}`,
     kind: x.kind,
     curator: who,
-    curatorFee: x.kind === 'pool' ? 0.1 : 0,
+    curatorFee: fee,
     termDays: x.termDays,
     renewalCap: 2,
     access: x.kind === 'pool' ? 'open' : 'allowlist',
@@ -807,6 +811,31 @@ export function publishChange(s0: State, vaultId: string, settings: VaultSetting
     'deadline',
     { vaultId: v.id },
   );
+  return ok(s);
+}
+
+/**
+ * The curator changes a Vault's rules, as the live program's UpdateSubVault
+ * does: margin and LTV apply at once to new loans. Open loans keep the terms
+ * they were made on. The curator fee is not something that can change.
+ */
+export function updateVault(s0: State, vaultId: string, who: string, settings: VaultSettings, note: string): Result {
+  const s = clone(s0);
+  const v = vaultById(s, vaultId);
+  if (v.curator !== who) return fail('Only the curator changes this Vault.');
+  const c = settings.curve;
+  for (let i = 0; i < c.length; i++) {
+    if (c[i].spread < 0) return fail('A spread is never below zero.');
+    if (i > 0 && c[i].spread < c[i - 1].spread - 1e-12) return fail('The spread never falls as the lent share rises.');
+  }
+  for (const [m, t] of Object.entries(settings.markets)) {
+    if (!t) continue;
+    if (t.liqLtv < t.maxLtv + 0.02 - 1e-9) return fail(`In ${m}, the sale LTV must be at least the max LTV plus 2 points.`);
+    if (t.liqLtv * (1 + s.fees.keeperFee + s.fees.resolutionFee) >= 1) return fail(`In ${m}, the sale LTV is too high to leave room for the fees.`);
+  }
+  v.settings = settings;
+  v.pending = null;
+  log(s, ALL_LENDING, `${v.name} changed its rules: ${note}`, 'New loans use the new rules. Open loans keep theirs.', 'ok', { vaultId: v.id, wallets: [who], note: `Changed the rules of ${v.name}: ${note}.` });
   return ok(s);
 }
 
