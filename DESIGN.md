@@ -112,6 +112,10 @@ States: hover steps the grey up one; press scales to 0.97; disabled 35% opacity;
 
 **Tables** (Aave's market table): 11px uppercase grey heads, 72px rows, a 32px coin, the name in white over its detail in grey, numbers in white over their dollar value in grey, the row action as a grey pill on the right.
 
+**Positions are tables, never stacks of cards.** What you lent and what you owe (Dashboard) are rows in one card: the coin and amount over the Vault, the rate over "a year", the date over "in N days", the status, and the action as a grey pill with an icon. Extra steps (taking some out) open inside the row. On phone each row shows the coin and action on top and its columns below, each with its small uppercase label.
+
+**Stat tiles** (top of a Dashboard view): a card at least 112px tall, the grey label with its icon, then the figure at 24/500, then an optional grey line.
+
 **Landing.** Centred hero with the drawing below the words, each section about one screen, tags in the left margin, big medium-weight titles.
 
 ## 9. Modals

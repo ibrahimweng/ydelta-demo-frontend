@@ -534,17 +534,11 @@ export function Money({
             />
           </div>
           {data.loans.length ? (
-            <div className="group">
-              {data.loans.map((l, i) => (
-                <LoanCard
-                  key={l.loan.id}
-                  l={l}
-                  first={i === 0}
-                  tourRepay={false}
-                  pro={pro}
-                />
+            <PosTable kind="borrow" heads={[pro ? "Debt" : "You owe", pro ? "Fixed APR" : "Fixed rate", "Due", pro ? "Collateral" : "Locked", ""]}>
+              {data.loans.map((l) => (
+                <LoanRow key={l.loan.id} l={l} pro={pro} />
               ))}
-            </div>
+            </PosTable>
           ) : (
             <Empty
               title="Nothing borrowed yet"
@@ -599,11 +593,11 @@ export function Money({
             />
           </div>
           {data.deps.length ? (
-            <div className="group">
+            <PosTable kind="lend" heads={["Lent", pro ? "APY" : "Rate", "Round ends", "Status", ""]}>
               {data.deps.map((d) => (
-                <DepositCard key={d.vault.id} d={d} />
+                <DepositRow key={d.vault.id} d={d} />
               ))}
-            </div>
+            </PosTable>
           ) : (
             <Empty
               title="Nothing lent yet"
@@ -759,87 +753,74 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function LoanCard({
-  l,
-  first,
-  tourRepay,
-  pro,
-}: {
-  l: MyLoan;
-  first: boolean;
-  tourRepay: boolean;
-  pro: boolean;
-}) {
+/** Positions as a table, after Aave's markets: column heads, one row each. */
+function PosTable({ kind, heads, children }: { kind: "lend" | "borrow"; heads: string[]; children: React.ReactNode }) {
+  return (
+    <div className={`ptable ptable-${kind}`} role="table">
+      <div className="ptable-head" role="row">
+        {heads.map((h, i) => (
+          <span key={i} role="columnheader">
+            {h}
+          </span>
+        ))}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** One cell: the value in white, its detail in grey under it. */
+function Cell({ label, top, sub, tone }: { label: string; top: React.ReactNode; sub?: React.ReactNode; tone?: "pos" | "neg" }) {
+  return (
+    <div className="pcell" role="cell" data-label={label}>
+      <span className={`pcell-top${tone ? ` ${tone}` : ""}`}>{top}</span>
+      {sub !== undefined && <span className="pcell-sub">{sub}</span>}
+    </div>
+  );
+}
+
+function LoanRow({ l, pro }: { l: MyLoan; pro: boolean }) {
   const { state: s } = useStore();
   const { loan, asset } = l;
   const have = s.wallets[YOU]?.[asset] ?? 0;
   const short = have < l.owed - 1e-6;
   const room = Math.min(1, l.ltv / loan.liqLtv);
+  const h = health(l);
   return (
-    <article className={`card${l.overdue ? " card-due" : ""}`}>
-      <div className="card-top">
-        <div className="card-name">
-          <Coin asset={asset} size={28} />
-          <div>
-            <p className="card-title">{money(l.owed, asset)} owed</p>
-            <p className="muted small">
-              {pct(loan.borrowerRate)} fixed · from {l.vault.name}
-            </p>
-          </div>
-        </div>
-        <div className="card-date">
-          <span className="muted small">{l.overdue ? "Was due" : "Due"}</span>
-          <strong>{weekday(loan.due)}</strong>
-          <span className="muted small">{inDays(loan.due, s.now)}</span>
-        </div>
+    <div className={`prow${l.overdue ? " prow-due" : ""}`} role="row">
+      <div className="pcell pcell-asset" role="cell">
+        <Coin asset={asset} size={32} />
+        <span>
+          <span className="pcell-top">{money(l.owed, asset)}</span>
+          <span className="pcell-sub">{l.vault.name}</span>
+        </span>
       </div>
-      {l.overdue && (
-        <p className="card-alert">
-          Due now. Repay by {moment(l.lastDay)}, or what you put up is sold to
-          repay it.
+      <Cell label={pro ? "Fixed APR" : "Fixed rate"} top={pct(loan.borrowerRate)} sub="a year" />
+      <Cell label="Due" top={weekday(loan.due)} sub={l.overdue ? "due now" : inDays(loan.due, s.now)} />
+      <div className="pcell" role="cell" data-label={pro ? "Collateral" : "Locked"}>
+        <span className="pcell-top">{money(loan.collateral, loan.market)}</span>
+        <span className="pcell-sub pcell-health">
+          <span className="bar bar-mini" aria-hidden>
+            <span style={{ width: `${room * 100}%` }} className={room > 0.85 ? "bar-hot" : undefined} />
+          </span>
+          {pro ? `LTV ${Math.round(l.ltv * 100)}% / ${Math.round(loan.liqLtv * 100)}%` : h.word}
+        </span>
+      </div>
+      <div className="pcell pcell-act" role="cell">
+        <RepayButton l={l} row />
+      </div>
+      {(l.overdue || short) && (
+        <p className={`prow-note${l.overdue ? " neg" : ""}`}>
+          {l.overdue
+            ? `Due now. Repay by ${moment(l.lastDay)}, or what you put up is sold.`
+            : `Your wallet has ${money(have, asset)}. Add funds from Test mode to repay.`}
         </p>
       )}
-      <div className="card-ltv">
-        <div className="bar" aria-hidden>
-          <span
-            style={{ width: `${room * 100}%` }}
-            className={room > 0.85 ? "bar-hot" : undefined}
-          />
-        </div>
-        <p className="muted small">
-          {pro ? (
-            <>
-              {money(loan.collateral, loan.market)} collateral · LTV{" "}
-              {Math.round(l.ltv * 100)}% · liquidation at{" "}
-              {Math.round(loan.liqLtv * 100)}%{" "}
-            </>
-          ) : (
-            <>
-              {money(loan.collateral, loan.market)} locked · borrowing{" "}
-              {Math.round(l.ltv * 100)}% of its value · sold at{" "}
-              {Math.round(loan.liqLtv * 100)}%{" "}
-            </>
-          )}
-          <Hint>
-            If what you put up falls in value until the loan is this share of
-            it, some of it is sold to repay the loan.
-          </Hint>
-        </p>
-      </div>
-      <div className="card-actions">
-        <RepayButton l={l} tour={first && tourRepay} />
-      </div>
-      {short && (
-        <p className="muted small">
-          Your wallet has {money(have, asset)}. Skip ahead on a deposit, or
-          start over, to top it up.
-        </p>
-      )}
-    </article>
+    </div>
   );
 }
 
-function DepositCard({ d }: { d: Deposit }) {
+function DepositRow({ d }: { d: Deposit }) {
   const { state: s, act } = useStore();
   const [taking, setTaking] = useState(false);
   const [text, setText] = useState("");
@@ -847,94 +828,64 @@ function DepositCard({ d }: { d: Deposit }) {
   const amount = parseAmount(text);
   const free = Math.max(0, d.value - d.leaving);
   const payBy = paidByIfAskedNow(s, d.vault);
+  const status =
+    d.ready > 1e-6
+      ? { top: money(d.ready, d.asset), sub: "ready to move", tone: "pos" as const }
+      : d.leaving > 1e-6
+        ? { top: money(d.leaving, d.asset), sub: `on its way, by ${d.leavingBy ? day(d.leavingBy) : "round end"}` }
+        : { top: "Earning", sub: "renews each round" };
   return (
-    <article className="card">
-      <div className="card-top">
-        <div className="card-name">
-          <Coin asset={d.asset} size={28} />
-          <div>
-            <p className="card-title">{money(d.value, d.asset)}</p>
-            <p className="muted small">
-              in {d.vault.name} · about {pct(d.apr)} a year
-            </p>
-          </div>
-        </div>
-        <div className="card-date">
-          <span className="muted small">Round ends</span>
-          <strong>{weekday(d.vault.maturity)}</strong>
-          <span className="muted small">{inDays(d.vault.maturity, s.now)}</span>
-        </div>
+    <div className="prow" role="row">
+      <div className="pcell pcell-asset" role="cell">
+        <Coin asset={d.asset} size={32} />
+        <span>
+          <span className="pcell-top">{money(d.value, d.asset)}</span>
+          <span className="pcell-sub">{d.vault.name}</span>
+        </span>
       </div>
-
-      {d.leaving > 1e-6 && (
-        <p className="card-info">
-          Taking out {money(d.leaving, d.asset)}. Paid by{" "}
-          {d.leavingBy ? moment(d.leavingBy) : "the end of the round"}, as loans
-          are repaid.
-        </p>
-      )}
-      {d.ready > 1e-6 && (
-        <div className="card-ready">
-          <span>
-            <strong>{money(d.ready, d.asset)}</strong> is ready to move to your
-            wallet.
-          </span>
+      <Cell label="Rate" top={pct(d.apr)} sub="a year" tone="pos" />
+      <Cell label="Round ends" top={weekday(d.vault.maturity)} sub={inDays(d.vault.maturity, s.now)} />
+      <Cell label="Status" top={status.top} sub={status.sub} tone={status.tone} />
+      <div className="pcell pcell-act" role="cell">
+        {d.ready > 1e-6 ? (
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-ghost btn-row"
             onClick={() =>
               act((st) => withdrawBalance(st, d.vault.id, YOU), {
                 text: `Done. ${money(d.ready, d.asset)} is in your wallet.`,
               })
             }
           >
-            Move to wallet
+            <Glyph name="wallet" size={16} /> Move to wallet
           </button>
-        </div>
-      )}
+        ) : free > 1e-6 && !taking ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-row"
+            onClick={() => {
+              // Round down to cents (or 4 places for other coins), so no interest dust shows.
+              const step = d.asset === "USDC" ? 100 : 10_000;
+              setText(trim(Math.floor(free * step) / step));
+              setTaking(true);
+            }}
+          >
+            <Glyph name="arrow-down-left" size={16} /> Take out
+          </button>
+        ) : null}
+      </div>
 
-      {taking ? (
-        <div className="take">
-          <AmountField
-            id={`take-${d.vault.id}`}
-            label="Amount to take out"
-            value={text}
-            onChange={setText}
-            asset={d.asset}
-            max={free}
-          />
-          <div className="card-actions">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setTaking(false)}
-            >
+      {taking && (
+        <div className="prow-more">
+          <AmountField id={`take-${d.vault.id}`} label="Amount to take out" value={text} onChange={setText} asset={d.asset} max={free} />
+          <div className="prow-more-btns">
+            <button type="button" className="btn btn-ghost" onClick={() => setTaking(false)}>
               Cancel
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!(amount > 0) || amount > free + 1e-6}
-              onClick={() => setAsking(true)}
-            >
-              Ask to take out {amount > 0 ? money(amount, d.asset) : ""}
+            <button type="button" className="btn btn-primary" disabled={!(amount > 0) || amount > free + 1e-6} onClick={() => setAsking(true)}>
+              Take out {amount > 0 ? money(amount, d.asset) : ""}
             </button>
           </div>
-        </div>
-      ) : (
-        <div className="card-actions">
-          {free > 1e-6 && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setText(trim(free));
-                setTaking(true);
-              }}
-            >
-              Take out
-            </button>
-          )}
         </div>
       )}
       {asking && (
@@ -945,9 +896,7 @@ function DepositCard({ d }: { d: Deposit }) {
           confirm="Ask to take it out"
           onClose={() => setAsking(false)}
           onConfirm={() => {
-            const ok = act((st) =>
-              requestWithdraw(st, d.vault.id, YOU, Math.min(amount, free)),
-            );
+            const ok = act((st) => requestWithdraw(st, d.vault.id, YOU, Math.min(amount, free)));
             if (ok) setTaking(false);
             return ok;
           }}
@@ -958,29 +907,12 @@ function DepositCard({ d }: { d: Deposit }) {
             rows: [{ label: "Paid by", value: moment(payBy) }],
           }}
         >
-          <Line
-            label={
-              <>
-                <Glyph name="vault" size={15} /> From
-              </>
-            }
-            value={d.vault.name}
-          />
-          <Line
-            label={
-              <>
-                <Glyph name="calendar-clock" size={15} /> Paid by
-              </>
-            }
-            value={moment(payBy)}
-          />
-          <p className="dialog-note">
-            Most of it is out on loans, so it comes back as they&apos;re repaid.
-            This can&apos;t be undone.
-          </p>
+          <Line label={<><Glyph name="vault" size={15} /> From</>} value={d.vault.name} />
+          <Line label={<><Glyph name="calendar-clock" size={15} /> Paid by</>} value={moment(payBy)} />
+          <p className="dialog-note">Most of it is out on loans, so it comes back as they&apos;re repaid. This can&apos;t be undone.</p>
         </Confirm>
       )}
-    </article>
+    </div>
   );
 }
 
@@ -996,10 +928,13 @@ function RepayButton({
   l,
   tour,
   small,
+  row,
 }: {
   l: MyLoan;
   tour?: boolean;
   small?: boolean;
+  /** In a table row: a grey pill, as Aave's row actions. */
+  row?: boolean;
 }) {
   const { state: s, act } = useStore();
   const [asking, setAsking] = useState(false);
@@ -1010,8 +945,8 @@ function RepayButton({
     <>
       <button
         type="button"
-        className={`btn btn-primary${small ? " btn-sm" : ""}`}
-        data-tour={tour ? "loan-repay" : undefined}
+        className={`btn ${row ? "btn-ghost btn-row" : "btn-primary"}${small ? " btn-sm" : ""}`}
+        data-tour={tour || row ? "loan-repay" : undefined}
         disabled={short}
         onClick={() => setAsking(true)}
         title={short ? `Your wallet has ${money(have, asset)}` : undefined}
