@@ -245,7 +245,7 @@ export function Money({
         </div>
         <div className="dash-total">
           <span className="stat-label">
-            {w("total")} <Hint>{w("totalHint")}</Hint>
+            {w("total")} <Hint tip="d-total" />
           </span>
           <span className="dash-total-n">{money(data.total, "USDC")}</span>
           {any && (
@@ -278,20 +278,21 @@ export function Money({
       {view === "all" && (
         <>
           <div className="tiles">
-            <Tile label={w("wallet")} value={usd(data.wallet)} icon="wallet" />
+            <Tile tip="d-wallet" label={w("wallet")} value={usd(data.wallet)} icon="wallet" />
             <Tile
-              label={w("lent")}
+              tip="d-lent" label={w("lent")}
               value={usd(data.lent)}
               icon="arrow-up-right"
             />
             <Tile
-              label={w("owe")}
+              tip="d-owe" label={w("owe")}
               value={usd(data.owed)}
               icon="arrow-down-left"
             />
-            <Tile label={w("putUp")} value={usd(data.putUp)} icon="lock" />
+            <Tile tip="d-locked" label={w("putUp")} value={usd(data.putUp)} icon="lock" />
             {any && (
               <Tile
+                tip="d-month"
                 label={
                   pro
                     ? "Net APY"
@@ -520,25 +521,25 @@ export function Money({
         <>
           <div className="tiles">
             <Tile
-              label={w("owe")}
+              tip="d-owe" label={w("owe")}
               value={usd(data.owed)}
               icon="arrow-down-left"
             />
-            <Tile label={w("putUp")} value={usd(data.putUp)} icon="lock" />
+            <Tile tip="d-locked" label={w("putUp")} value={usd(data.putUp)} icon="lock" />
             <Tile
-              label={w("avgRate")}
+              tip="d-avg-pay" label={w("avgRate")}
               value={data.owed ? pct(data.avgPay) : "–"}
               icon="percent"
             />
             <Tile
-              label={w("next")}
+              tip="d-next" label={w("next")}
               value={nextLoan ? day(nextLoan.loan.due) : "–"}
               icon="calendar-clock"
               sub={nextLoan ? inDays(nextLoan.loan.due, s.now) : undefined}
             />
           </div>
           {data.loans.length || p0Loan(s) ? (
-            <PosTable kind="borrow" heads={[pro ? "Debt" : "You owe", pro ? "Fixed APR" : "Fixed rate", "Due", pro ? "Collateral" : "Locked", ""]}>
+            <PosTable kind="borrow" heads={[pro ? "Debt" : "You owe", <>{pro ? "Fixed APR" : "Fixed rate"} <Hint tip="b-rate" /></>, <>Due <Hint tip="pt-due" /></>, <>{pro ? "Collateral" : "Locked"} <Hint tip="pt-locked" /></>, ""]}>
               <P0Row onOpen={() => setSel({ kind: "p0" })} />
               {data.loans.map((l) => (
                 <LoanRow key={l.loan.id} l={l} pro={pro} onOpen={() => setSel({ kind: "loan", id: l.loan.id })} />
@@ -559,18 +560,18 @@ export function Money({
         <>
           <div className="tiles">
             <Tile
-              label={w("lent")}
+              tip="d-lent" label={w("lent")}
               value={usd(data.lent)}
               icon="arrow-up-right"
             />
             <Tile
-              label={w("avgEarn")}
+              tip="d-avg-earn" label={w("avgEarn")}
               value={data.lent ? pct(data.avgEarn) : "–"}
               icon="percent"
               tone={data.lent ? "pos" : undefined}
             />
             <Tile
-              label={pro ? "Projected monthly yield" : "Earning a month"}
+              tip="d-month" label={pro ? "Projected monthly yield" : "Earning a month"}
               value={money(
                 Math.max(
                   0,
@@ -587,7 +588,7 @@ export function Money({
               icon="trending-up"
             />
             <Tile
-              label={w("coming")}
+              tip="d-coming" label={w("coming")}
               value={usd(
                 coming(data.deps).reduce(
                   (a, c) => a + c.amount * s.prices[c.asset],
@@ -598,7 +599,7 @@ export function Money({
             />
           </div>
           {data.deps.length ? (
-            <PosTable kind="lend" heads={["Lent", pro ? "APY" : "Rate", "Round ends", "Status", ""]}>
+            <PosTable kind="lend" heads={["Lent", <>{pro ? "APY" : "Rate"} <Hint tip="lend-rate" /></>, <>Round ends <Hint tip="pt-roundends" /></>, <>Status <Hint tip="pt-status" /></>, ""]}>
               {data.deps.map((d) => (
                 <DepositRow key={d.vault.id} d={d} onOpen={() => setSel({ kind: "dep", vaultId: d.vault.id })} />
               ))}
@@ -687,7 +688,9 @@ function Tile({
   icon,
   tone,
   sub,
+  tip,
 }: {
+  tip?: string;
   label: string;
   value: string;
   icon: GlyphName;
@@ -698,6 +701,7 @@ function Tile({
     <div className="tile">
       <span className="tile-label">
         <Glyph name={icon} size={14} /> {label}
+        {tip && <Hint tip={tip} />}
       </span>
       <span className={`tile-value${tone ? ` ${tone}` : ""}`}>{value}</span>
       {sub && <span className="muted small">{sub}</span>}
@@ -761,7 +765,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 /** Positions as a table, after Aave's markets: column heads, one row each. */
-function PosTable({ kind, heads, children }: { kind: "lend" | "borrow"; heads: string[]; children: React.ReactNode }) {
+function PosTable({ kind, heads, children }: { kind: "lend" | "borrow"; heads: React.ReactNode[]; children: React.ReactNode }) {
   return (
     <div className={`ptable ptable-${kind}`} role="table">
       <div className="ptable-head" role="row">
@@ -1065,10 +1069,10 @@ function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
               ["Fixed rate", `${pct(loan.borrowerRate)} a year`],
               ["Opened", weekday(loan.fundedAt)],
               ["Due", `${weekday(loan.due)} · ${inDays(loan.due, s.now)}`],
-              ["Last day to repay", moment(l.lastDay)],
+              ["Last day to repay", moment(l.lastDay), "dr-lastday"],
               ["Locked", money(loan.collateral, loan.market)],
-              ["LTV now", `${Math.round(l.ltv * 100)}% · sold at ${Math.round(loan.liqLtv * 100)}%`],
-              [`Sold if ${unit(loan.market)} falls to`, money(sell, "USDC")],
+              ["LTV now", `${Math.round(l.ltv * 100)}% · sold at ${Math.round(loan.liqLtv * 100)}%`, "dr-ltv"],
+              [`Sold if ${unit(loan.market)} falls to`, money(sell, "USDC"), "dr-sold"],
               ["From", l.vault.name],
             ]}
           />
@@ -1092,7 +1096,7 @@ function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
               ["Round ends", `${weekday(d.vault.maturity)} · ${inDays(d.vault.maturity, s.now)}`],
               ["On its way to you", d.leaving > 1e-6 ? `${money(d.leaving, d.asset)} by ${d.leavingBy ? day(d.leavingBy) : "round end"}` : "–"],
               ["Ready to move", d.ready > 1e-6 ? money(d.ready, d.asset) : "–"],
-              ["If you ask now, paid by", day(paidByIfAskedNow(s, d.vault))],
+              ["If you ask now, paid by", day(paidByIfAskedNow(s, d.vault)), "dr-payby"],
             ]}
           />
           <p className="group-title drawer-sub">The Credit Vault</p>
@@ -1112,7 +1116,7 @@ function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
             <DrawerHead asset={p.asset} figure={money(p.debt, p.asset)} line={`owed · ${pct(p.rate)} and moving`} />
             <Facts
               rows={[
-                ["Rate now", `${pct(p.rate)} a year, changes every hour`],
+                ["Rate now", `${pct(p.rate)} a year, changes every hour`, "dr-p0"],
                 ["Interest a month at this rate", `about ${money((p.debt * p.rate) / 12, p.asset)}`],
                 ["Locked", money(p.collateral, p.market)],
                 ["Due", "No date"],
@@ -1166,12 +1170,14 @@ function DrawerHead({ asset, figure, line, tone }: { asset: AssetId; figure: str
   );
 }
 
-function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
+function Facts({ rows }: { rows: ([string, React.ReactNode] | [string, React.ReactNode, string])[] }) {
   return (
     <dl className="dialog-facts drawer-facts">
-      {rows.map(([k, v]) => (
+      {rows.map(([k, v, tip]) => (
         <div key={k}>
-          <dt>{k}</dt>
+          <dt>
+            {k} {tip && <Hint tip={tip} />}
+          </dt>
           <dd>{v}</dd>
         </div>
       ))}

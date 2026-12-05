@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { HINTS } from '@/lib/hints';
+import { docLink } from '@/lib/docs';
 import type { AssetId } from '@/lib/sim/types.ts';
 import { UNIT } from '@/lib/sim/engine.ts';
 import { useStore } from './store';
@@ -272,10 +275,108 @@ export function ToastView() {
 }
 
 /** A small "?" that shows one plain sentence. */
-export function Hint({ children }: { children: React.ReactNode }) {
+/**
+ * A ? beside a heading, label or column. Hover to read; click (or tap) to
+ * keep it open. The text comes from lib/hints.ts by key, or from children.
+ * "Read more" opens the matching docs section once DOCS_URL is set.
+ */
+export function Hint({ tip, children }: { tip?: string; children?: React.ReactNode }) {
+  const h = tip ? HINTS[tip] : undefined;
+  const text = h?.text ?? children;
+  const more = h ? docLink(h.doc) : null;
+  const btn = useRef<HTMLSpanElement>(null);
+  const card = useRef<HTMLSpanElement>(null);
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number; below: boolean } | null>(null);
+  const leave = useRef<number>(0);
+  const open = (hover || pinned) && !!text;
+
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return;
+    const r = btn.current.getBoundingClientRect();
+    const below = r.top < 160;
+    const x = Math.min(Math.max(r.left + r.width / 2, 140), window.innerWidth - 140);
+    setPos({ x, y: below ? r.bottom + 8 : r.top - 8, below });
+  }, [open]);
+
+  useEffect(() => {
+    if (!pinned) return;
+    const away = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (btn.current?.contains(t) || card.current?.contains(t)) return;
+      setPinned(false);
+      setHover(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && (setPinned(false), setHover(false));
+    const scroll = () => (setPinned(false), setHover(false));
+    document.addEventListener('mousedown', away);
+    window.addEventListener('keydown', key);
+    window.addEventListener('scroll', scroll, true);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('scroll', scroll, true);
+    };
+  }, [pinned]);
+
+  const enter = () => {
+    window.clearTimeout(leave.current);
+    setHover(true);
+  };
+  const out = () => {
+    leave.current = window.setTimeout(() => setHover(false), 120);
+  };
+
   return (
-    <span className="hint" tabIndex={0}>
-      ?<span className="hint-text" role="tooltip">{children}</span>
-    </span>
+    <>
+      <span
+        ref={btn}
+        className={`hint${open ? ' is-open' : ''}`}
+        role="button"
+        tabIndex={0}
+        aria-label="What is this?"
+        aria-expanded={open}
+        onMouseEnter={enter}
+        onMouseLeave={out}
+        onFocus={enter}
+        onBlur={out}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setPinned((p) => !p);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setPinned((p) => !p);
+          }
+        }}
+      >
+        ?
+      </span>
+      {open &&
+        pos &&
+        createPortal(
+          <span
+            ref={card}
+            className={`hint-card${pos.below ? ' below' : ''}`}
+            role="tooltip"
+            style={{ left: pos.x, top: pos.y }}
+            onMouseEnter={enter}
+            onMouseLeave={out}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="hint-card-text">{text}</span>
+            {more && (
+              <a className="hint-more" href={more} target="_blank" rel="noreferrer">
+                Read more <Glyph name="arrow-right" size={13} />
+              </a>
+            )}
+          </span>,
+          document.body,
+        )}
+    </>
   );
 }

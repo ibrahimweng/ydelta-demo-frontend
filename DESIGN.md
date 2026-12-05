@@ -160,3 +160,10 @@ These follow the protocol repository (yDelta-main) and the original UI (yDelta-U
 - **Fix my rate** is for borrowers only: it turns a variable Project 0 loan into a fixed loan from Credit Vaults (ConvertP2PoolToFixed), all or nothing, with the collateral moving across. The protocol has no one-step way to move variable lending into a Vault, so the app does not offer one.
 - **Dashboard breakdown.** Clicking a position or an activity opens a drawer from the right: the figure, the facts, the one action (Repay, Fix my rate), the Credit Vault's details for lending, and that position's history.
 - **No Keeper tab.** Keeper jobs are permissionless and run on their own in the test.
+
+## 14. Help tips
+
+- Every form step, summary and fact row, table column, Dashboard stat and Test mode section has a small **?**. Hover to read it; click or tap to keep it open; Esc or a click elsewhere closes it.
+- A tip is one or two plain sentences: what it is, and why or what to do next. Where the app's word differs from the docs, the tip names the docs term once in brackets, e.g. "round end (maturity)".
+- The text lives in `lib/hints.ts`, keyed by name, written from the product docs. "Read more" opens the matching docs section; set `DOCS_URL` and the section paths in `lib/docs.ts` to turn it on.
+- **Curate** shows your Vaults as boxes or rows (the switch is remembered). A Vault's money, fee, lenders and rules open in a drawer, as positions do on the Dashboard.

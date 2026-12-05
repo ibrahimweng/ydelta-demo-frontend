@@ -66,7 +66,7 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
 
         <div className="step">
           <p className="step-label">
-            <span className="step-n">1</span>What do you want to lend?
+            <span className="step-n">1</span>What do you want to lend? <Hint tip="lend-coin" />
           </p>
           <div className="tiles" data-tour="lend-coin">
             {LOAN_ASSETS.map((a) => (
@@ -82,7 +82,7 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
         <div className="step">
           <p className="step-label">
             <span className="step-n">2</span>Select credit vault
-            <Hint>Each Credit Vault lends in rounds of 7, 30 or 60 days. Every loan in a round ends on the same date.</Hint>
+            <Hint tip="lend-vault" />
           </p>
           <div className="terms" data-tour="lend-term">
             {terms.map((t) => {
@@ -141,7 +141,7 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
 
         <div className="step" data-tour="lend-amount">
           <p className="step-label">
-            <span className="step-n">3</span>How much?
+            <span className="step-n">3</span>How much? <Hint tip="lend-amount" />
           </p>
           <AmountField
             id="lend-amount"
@@ -164,17 +164,17 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
             <Line
               label={
                 <>
-                  Rate <Hint>An estimate. It mixes the fixed rates of the loans this Vault has made with what its waiting money earns.</Hint>
+                  Rate <Hint tip="lend-rate" />
                 </>
               }
               value={`about ${pct(choice.apr)} a year`}
               tone="pos"
             />
-            <Line label={`By ${weekday(choice.ends)}`} value={`about +${money(earned, asset)}`} />
+            <Line label={<>By {weekday(choice.ends)} <Hint tip="lend-earned" /></>} value={`about +${money(earned, asset)}`} />
             <Line
               label={
                 <>
-                  Taking it out <Hint>Ask any time. You are paid as the Vault&apos;s loans are repaid, at the latest by this date.</Hint>
+                  Taking it out <Hint tip="lend-takeout" />
                 </>
               }
               value={`paid by ${day(payBy)}`}

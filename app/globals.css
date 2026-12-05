@@ -7893,3 +7893,242 @@ body:has(.landing) {
 .app .history li:first-child {
   border-top: 0;
 }
+
+/* ── Curate: your Vaults as boxes or rows, with a layout switch. ──────── */
+.curate-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.layout-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bg-card);
+}
+
+.layout-toggle button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.layout-toggle button[aria-checked='true'] {
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.vgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.vbox {
+  display: grid;
+  gap: 20px;
+  padding: 20px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--bg-card);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms var(--ease), border-color 160ms var(--ease);
+}
+
+.vbox:hover {
+  background: var(--bg-control);
+}
+
+.vbox-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vbox-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vbox-name strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vbox-name > span,
+.vbox-label,
+.vbox-sub {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.vbox-label {
+  font-size: 14px;
+}
+
+.vbox-main {
+  display: grid;
+  gap: 4px;
+}
+
+.vbox-figure {
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.vbox-facts {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.vbox-facts > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.vbox-facts strong {
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.vbox-facts strong.tone-pos {
+  color: var(--pos);
+}
+
+.vbox-facts .muted {
+  font-weight: 400;
+}
+
+.vbox-lent {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vbox-lent .bar-mini {
+  width: 40px;
+}
+
+.ptable-curate {
+  --cols: minmax(0, 2.2fr) minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1.1fr) 130px;
+}
+
+.drawer-block {
+  display: grid;
+  gap: 12px;
+}
+
+.drawer .amount {
+  background: var(--bg-selected);
+}
+
+.drawer .rules-body .choices {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.drawer .choice {
+  background: var(--bg-selected);
+}
+
+@media (max-width: 640px) {
+  .curate-tools {
+    justify-content: space-between;
+  }
+
+  .vgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── ? tips: hover to read, click to keep open. ───────────────────────── */
+.hint {
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
+  border: 1px solid var(--line-2);
+  background: none;
+  color: var(--text-3);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: color 120ms var(--ease), border-color 120ms var(--ease), background 120ms var(--ease);
+}
+
+.hint:hover,
+.hint.is-open {
+  border-color: var(--text-3);
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.hint .hint-text {
+  display: none;
+}
+
+.hint-card {
+  position: fixed;
+  z-index: 120;
+  display: grid;
+  gap: 10px;
+  width: 260px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-selected);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 6px 32px rgba(0, 0, 0, 0.35);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  transform: translate(-50%, -100%);
+  animation: hint-in 140ms var(--ease);
+}
+
+.hint-card.below {
+  transform: translate(-50%, 0);
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.hint-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+}

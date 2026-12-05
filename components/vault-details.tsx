@@ -28,38 +28,38 @@ export function VaultDetails({ vault }: { vault: Vault }) {
           </span>
         </span>
         <span className="vdetail-total">
-          <span className="muted">Total in it</span>
+          <span className="muted">Total in it <Hint tip="vd-total" /></span>
           <strong>{usd(d.total)}</strong>
         </span>
       </div>
 
       <dl className="vdetail-grid">
         <div>
-          <dt>Round</dt>
+          <dt>Round <Hint tip="vd-round" /></dt>
           <dd>{d.termDays} days</dd>
           <dd className="muted">ends {weekday(d.ends)}</dd>
         </div>
         <div>
           <dt>
-            Lenders earn <Hint>An estimate: the fixed rates of its loans mixed with what its waiting money earns.</Hint>
+            Lenders earn <Hint tip="vd-lenders" />
           </dt>
           <dd className="tone-pos">{pct(d.lenderApr)}</dd>
           <dd className="muted">a year</dd>
         </div>
         <div>
           <dt>
-            Borrowers pay <Hint>The rate the next loan from this Vault gets, fixed until the round ends.</Hint>
+            Borrowers pay <Hint tip="vd-borrowers" />
           </dt>
           <dd>{pct(d.borrowerApr)}</dd>
           <dd className="muted">from, a year</dd>
         </div>
         <div>
-          <dt>Lent out</dt>
+          <dt>Lent out <Hint tip="vd-lent" /></dt>
           <dd>{Math.round(d.lent * 100)}%</dd>
           <dd className="muted">{usd(d.lendable)} free</dd>
         </div>
         <div>
-          <dt>Lends against</dt>
+          <dt>Lends against <Hint tip="vd-against" /></dt>
           <dd className="vdetail-coins">
             {d.markets.map((m) => (
               <span key={m}>
@@ -71,24 +71,24 @@ export function VaultDetails({ vault }: { vault: Vault }) {
         </div>
         <div>
           <dt>
-            Max LTV <Hint>Borrowers can take up to this share of what they put up. If a loan grows to the sale LTV, some of what was put up is sold to repay the Vault.</Hint>
+            Max LTV <Hint tip="vd-ltv" />
           </dt>
           <dd>{Math.round(d.maxLtv * 100)}%</dd>
           <dd className="muted">sold at {Math.round(d.liqLtv * 100)}%</dd>
         </div>
         <div>
-          <dt>Waiting money</dt>
+          <dt>Waiting money <Hint tip="vd-waiting" /></dt>
           <dd>{d.venue}</dd>
           <dd className="muted">{d.venueRate > 0 ? `earns ${pct(d.venueRate)}` : 'earns nothing'}</dd>
         </div>
         <div>
-          <dt>Curator fee</dt>
+          <dt>Curator fee <Hint tip="vd-fee" /></dt>
           <dd>{d.curatorFee > 0 ? `${Math.round(d.curatorFee * 100)}%` : 'None'}</dd>
           <dd className="muted">of loan interest</dd>
         </div>
         <div>
           <dt>
-            Taking it out <Hint>Ask any time. You are paid as the Vault&apos;s loans are repaid, at the latest by this date.</Hint>
+            Taking it out <Hint tip="vd-takeout" />
           </dt>
           <dd>any time</dd>
           <dd className="muted">paid by {day(d.paidBy)}</dd>

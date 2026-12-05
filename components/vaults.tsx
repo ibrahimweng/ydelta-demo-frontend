@@ -22,14 +22,14 @@ export function AllVaults({ onLend }: { onLend: (v: Vault) => void }) {
             <tr>
               <th>Vault</th>
               <th data-tour="vaults-rates">
-                Lenders earn <Hint>An estimate: the fixed rates of its loans mixed with what its waiting money earns.</Hint>
+                Lenders earn <Hint tip="av-lenders" />
               </th>
               <th>
-                Borrowers pay <Hint>The rate the next loan from this Vault gets, fixed until the round ends.</Hint>
+                Borrowers pay <Hint tip="av-borrowers" />
               </th>
-              <th>Lent out</th>
-              <th>In it</th>
-              <th>Round ends</th>
+              <th>Lent out <Hint tip="av-lent" /></th>
+              <th>In it <Hint tip="av-in" /></th>
+              <th>Round ends <Hint tip="av-round" /></th>
               <th />
             </tr>
           </thead>

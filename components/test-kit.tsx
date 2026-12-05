@@ -13,7 +13,7 @@ import { useTour } from './tour';
 import { Glyph } from './glyph';
 import { MoveButtons, type MoveAction } from './moves';
 import { TimeSlider, marksOf } from './time';
-import { Coin, unit } from './ui';
+import { Coin, Hint, unit } from './ui';
 
 /**
  * Test mode: everything that only exists because this is a test lives in this
@@ -440,6 +440,7 @@ function StartPane({ close, onAsk, goTab, setTab, pro }: { close: () => void; on
               {money(w[a] ?? 0, a, { cents: false })}
             </span>
           ))}
+          <Hint tip="tm-wallet" />
           <button type="button" className="link small" onClick={() => setTab('wallet')}>
             Add funds
           </button>
@@ -464,7 +465,7 @@ function StartPane({ close, onAsk, goTab, setTab, pro }: { close: () => void; on
 
       <section className="kov-sec">
         <div className="kov-label-row">
-          <h3 className="kov-label">Walkthroughs</h3>
+          <h3 className="kov-label">Walkthroughs <Hint tip="tm-walk" /></h3>
           <div className="kov-toggle" role="radiogroup" aria-label="Interface">
             {(['simple', 'pro'] as const).map((v) => (
               <button key={v} type="button" role="radio" aria-checked={view === v} data-tour={`kit-view-${v}`} onClick={() => setView(v)}>
@@ -498,7 +499,7 @@ function StartPane({ close, onAsk, goTab, setTab, pro }: { close: () => void; on
 
       <section className="kov-sec">
         <div className="kov-label-row">
-          <h3 className="kov-label">Prices</h3>
+          <h3 className="kov-label">Prices <Hint tip="tm-prices" /></h3>
           <button type="button" className="link small" onClick={() => setTab('market')}>
             All markets
           </button>
@@ -580,7 +581,7 @@ function DateBlock({ onAsk }: { onAsk: (a: Ask) => void }) {
   return (
     <div className="kov-date" data-tour="kit-clock">
       <div className="kov-date-main">
-        <span className="kov-label">Test date</span>
+        <span className="kov-label">Test date <Hint tip="tm-date" /></span>
         <p className="kov-date-big">
           {weekday(now)} <span>{clock(now)}</span>
         </p>

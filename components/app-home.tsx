@@ -15,7 +15,7 @@ import { MyVaults } from './my-vaults';
 import { StoreProvider, useStore } from './store';
 import { TourProvider } from './tour';
 import { KitPill, KitProvider } from './test-kit';
-import { Coin, ToastView } from './ui';
+import { Coin, Hint, ToastView } from './ui';
 import { Glyph } from './glyph';
 import { AllVaults } from './vaults';
 
@@ -105,6 +105,7 @@ function Home() {
                   Pro
                 </button>
               </div>
+              <Hint tip="pro-mode" />
               <Wallet />
             </div>
           </div>

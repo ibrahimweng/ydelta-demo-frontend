@@ -1,23 +1,24 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AssetId, MarketId, MarketTerms } from '@/lib/sim/types.ts';
 import { claimCuratorFee, createVault, deposit, nameOf, navPerShare, updateVault, vaultById } from '@/lib/sim/engine.ts';
-import { COLLATERALS, LIMITS, LOAN_ASSETS, PRICING, YOU, myVaults, walletOf, type MyVault } from '@/lib/views';
+import { COLLATERALS, LIMITS, LOAN_ASSETS, PRICING, YOU, myVaults, vaultDetail, walletOf, type MyVault } from '@/lib/views';
 import { day, inDays, money, moment, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Glyph } from './glyph';
 import { AmountField, Coin, Confirm, Hint, Line, trim, unit } from './ui';
 
 type Kind = 'private' | 'pool';
-const SAMPLE_BORROWER = 'gus';
-const SAMPLE_LENDERS = ['lena', 'sade'];
 
-/** Pro: make your own Vault and run it. Private for your own money, or a Pool other people lend into, with you as its curator. */
+/** Pro: run Credit Vaults. Private for your own money, or a Pool other people lend into, with you as its curator. */
 export function MyVaults() {
   const { state: s } = useStore();
   const mine = myVaults(s);
   const [creating, setCreating] = useState(mine.length === 0);
+  const [layout, setLayout] = useLayout();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = mine.find((v) => v.vault.id === openId);
   return (
     <section className="pro-page" aria-labelledby="mine-title">
       <div className="money-head">
@@ -26,16 +27,278 @@ export function MyVaults() {
           <span className="panel-sub">Run a Credit Vault: a Pool Vault for other lenders, or a Private Vault for your own money.</span>
         </h2>
         {!creating && (
-          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-            Create a Vault
-          </button>
+          <div className="curate-tools">
+            <div className="layout-toggle" role="radiogroup" aria-label="Show as">
+              <button type="button" role="radio" aria-checked={layout === 'grid'} aria-label="Boxes" onClick={() => setLayout('grid')}>
+                <GridIcon />
+              </button>
+              <button type="button" role="radio" aria-checked={layout === 'list'} aria-label="Rows" onClick={() => setLayout('list')}>
+                <ListIcon />
+              </button>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+              <Glyph name="plus" size={16} /> Create a Vault
+            </button>
+          </div>
         )}
       </div>
       {creating && <CreateVault onDone={() => setCreating(false)} canCancel={mine.length > 0} />}
-      {mine.map((v) => (
-        <VaultCard key={v.vault.id} v={v} />
-      ))}
+      {!creating &&
+        (layout === 'grid' ? (
+          <div className="vgrid">
+            {mine.map((v, i) => (
+              <VaultBox key={v.vault.id} v={v} first={i === mine.length - 1} onOpen={() => setOpenId(v.vault.id)} />
+            ))}
+          </div>
+        ) : (
+          <div className="ptable ptable-curate" role="table">
+            <div className="ptable-head" role="row">
+              <span role="columnheader">Vault</span>
+              <span role="columnheader">In it</span>
+              <span role="columnheader">Lent out</span>
+              <span role="columnheader">Borrowers pay</span>
+              <span role="columnheader">Round ends</span>
+              <span role="columnheader" />
+            </div>
+            {mine.map((v, i) => (
+              <VaultLine key={v.vault.id} v={v} first={i === mine.length - 1} onOpen={() => setOpenId(v.vault.id)} />
+            ))}
+          </div>
+        ))}
+      {open && <VaultDrawer v={open} onClose={() => setOpenId(null)} />}
     </section>
+  );
+}
+
+const LAYOUT = 'ydelta-curate-layout';
+
+/** Boxes or rows, remembered for this browser. */
+function useLayout(): ['grid' | 'list', (l: 'grid' | 'list') => void] {
+  const [l, setL] = useState<'grid' | 'list'>('grid');
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(LAYOUT) === 'list') setL('list');
+    } catch {}
+  }, []);
+  return [
+    l,
+    (x) => {
+      setL(x);
+      try {
+        window.localStorage.setItem(LAYOUT, x);
+      } catch {}
+    },
+  ];
+}
+
+function GridIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
+    </svg>
+  );
+}
+
+function ListIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="3.5" y="4" width="5" height="5" rx="1.5" />
+      <rect x="3.5" y="15" width="5" height="5" rx="1.5" />
+      <path d="M12 6.5h8.5M12 17.5h8.5" />
+    </svg>
+  );
+}
+
+const kindText = (v: MyVault) => (v.vault.kind === 'pool' ? `Pool · ${Math.round(v.vault.curatorFee * 100)}% fee` : 'Private');
+
+/** One Vault as a box, after Aave's market cards. */
+function VaultBox({ v, first, onOpen }: { v: MyVault; first: boolean; onOpen: () => void }) {
+  const { state: s } = useStore();
+  const pool = v.vault.kind === 'pool';
+  return (
+    <button type="button" className="vbox" data-tour={first ? 'vault-open' : undefined} onClick={onOpen}>
+      <span className="vbox-top">
+        <Coin asset={v.asset} size={24} />
+        <span className="vbox-name">
+          <strong>{v.vault.name}</strong>
+          <span>
+            {kindText(v)} · {v.vault.termDays}-day rounds
+          </span>
+        </span>
+      </span>
+      <span className="vbox-main">
+        <span className="vbox-label">Borrowers pay</span>
+        <span className="vbox-figure">{pct(v.borrowRate)}</span>
+        <span className="vbox-sub">lenders earn {pct(v.lenderRate)}</span>
+      </span>
+      <span className="vbox-facts">
+        <span>
+          <span>In it</span>
+          <strong>{money(v.deposits, v.asset, { cents: false })}</strong>
+        </span>
+        <span>
+          <span>Lent out</span>
+          <strong className="vbox-lent">
+            <span className="bar bar-mini" aria-hidden>
+              <span style={{ width: `${Math.round(v.lent * 100)}%` }} />
+            </span>
+            {Math.round(v.lent * 100)}%
+          </strong>
+        </span>
+        <span>
+          <span>Round ends</span>
+          <strong>
+            {day(v.vault.maturity)} <span className="muted">· {inDays(v.vault.maturity, s.now)}</span>
+          </strong>
+        </span>
+        <span>
+          <span>{pool ? 'Fee to collect' : 'Loans'}</span>
+          <strong className={pool && v.feeToCollect > 1e-9 ? 'tone-pos' : undefined}>{pool ? money(v.feeToCollect, v.asset) : v.loans}</strong>
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** One Vault as a row. */
+function VaultLine({ v, first, onOpen }: { v: MyVault; first: boolean; onOpen: () => void }) {
+  const { state: s } = useStore();
+  return (
+    <div className="prow prow-open" role="row" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
+      <div className="pcell pcell-asset" role="cell">
+        <Coin asset={v.asset} size={32} />
+        <span>
+          <span className="pcell-top">{v.vault.name}</span>
+          <span className="pcell-sub">
+            {kindText(v)} · {v.vault.termDays}-day rounds
+          </span>
+        </span>
+      </div>
+      <div className="pcell" role="cell" data-label="In it">
+        <span className="pcell-top">{money(v.deposits, v.asset, { cents: false })}</span>
+        <span className="pcell-sub">{v.vault.kind === 'pool' ? `${v.lenders} lenders` : `${v.loans} loans`}</span>
+      </div>
+      <div className="pcell" role="cell" data-label="Lent out">
+        <span className="pcell-top">{Math.round(v.lent * 100)}%</span>
+        <span className="pcell-sub pcell-health">
+          <span className="bar bar-mini" aria-hidden>
+            <span style={{ width: `${Math.round(v.lent * 100)}%` }} />
+          </span>
+        </span>
+      </div>
+      <div className="pcell" role="cell" data-label="Borrowers pay">
+        <span className="pcell-top">{pct(v.borrowRate)}</span>
+        <span className="pcell-sub">lenders {pct(v.lenderRate)}</span>
+      </div>
+      <div className="pcell" role="cell" data-label="Round ends">
+        <span className="pcell-top">{weekday(v.vault.maturity)}</span>
+        <span className="pcell-sub">{inDays(v.vault.maturity, s.now)}</span>
+      </div>
+      <div className="pcell pcell-act" role="cell">
+        <button type="button" className="btn btn-ghost btn-row" data-tour={first ? 'vault-open' : undefined} onClick={onOpen}>
+          <Glyph name="sliders-horizontal" size={16} /> Manage
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Everything you do to one of your Vaults, in a drawer: put money in, collect the fee, see lenders, change rules. */
+function VaultDrawer({ v, onClose }: { v: MyVault; onClose: () => void }) {
+  const { state: s, act } = useStore();
+  const asset = v.asset;
+  const vault = v.vault;
+  const start = asset === 'USDC' ? 5000 : asset === 'SOL' ? 20 : 0.04;
+  const [text, setText] = useState(trim(Math.min(start, walletOf(s, asset))));
+  const [asking, setAsking] = useState(false);
+  const amount = parseAmount(text);
+  const d = vaultDetail(s, vault);
+  const pool = vault.kind === 'pool';
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !asking && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose, asking]);
+
+  return (
+    <div className="drawer-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label={vault.name}>
+        <div className="drawer-top">
+          <p className="drawer-title">{pool ? 'Pool Vault you curate' : 'Your Private Vault'}</p>
+          <button type="button" className="kit-x" aria-label="Close" data-tour="vault-drawer-close" onClick={onClose}>
+            <Glyph name="x" size={18} />
+          </button>
+        </div>
+        <div className="drawer-body">
+          <div className="drawer-head">
+            <Coin asset={asset} size={36} />
+            <div>
+              <p className="drawer-figure">{money(v.deposits, asset)}</p>
+              <p className="muted">
+                in {vault.name} · {Math.round(v.lent * 100)}% lent
+              </p>
+            </div>
+          </div>
+          <dl className="dialog-facts drawer-facts">
+            {(
+              [
+                ['Borrowers pay now', `${pct(v.borrowRate)} a year`],
+                ['Lenders earn', `about ${pct(v.lenderRate)} a year`],
+                ['Round', `${vault.termDays} days · ends ${weekday(vault.maturity)}`],
+                ['Lends against', d.markets.map(unit).join(', ')],
+                ['Max LTV', `${Math.round(d.maxLtv * 100)}% · sold at ${Math.round(d.liqLtv * 100)}%`],
+                ['Waiting money', `${d.venue}, earns ${pct(d.venueRate)}`],
+                ...(pool ? ([['Your fee', `${Math.round(vault.curatorFee * 100)}% of loan interest, fixed`]] as [string, string][]) : []),
+              ] as [string, string][]
+            ).map(([k, val]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{val}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="drawer-block" data-tour="vault-add">
+            <AmountField id={`add-${vault.id}`} label="Put your money in" value={text} onChange={setText} asset={asset} max={walletOf(s, asset)} />
+            <button type="button" className="btn btn-primary btn-block" data-tour="vault-add-btn" disabled={!(amount > 0) || amount > walletOf(s, asset) + 1e-9} onClick={() => setAsking(true)}>
+              Put in {amount > 0 ? money(amount, asset) : ''}
+            </button>
+          </div>
+
+          {pool && v.feeToCollect > 1e-9 && (
+            <button type="button" className="btn btn-ghost btn-block" onClick={() => act((st) => claimCuratorFee(st, vault.id), { text: `Collected ${money(v.feeToCollect, asset)} in fees.` })}>
+              Collect {money(v.feeToCollect, asset)} fee
+            </button>
+          )}
+          {pool && (
+            <p className="drawer-note">
+              Your fee builds up as borrowers pay interest. <Hint tip="c-collect" />
+            </p>
+          )}
+
+          {pool && <Lenders v={v} />}
+          <Rules v={v} />
+        </div>
+      </aside>
+
+      {asking && (
+        <Confirm
+          art="lend"
+          title="Put money in"
+          big={money(amount, asset)}
+          confirm={`Put in ${money(amount, asset)}`}
+          onClose={() => setAsking(false)}
+          onConfirm={() => act((st) => deposit(st, vault.id, YOU, amount))}
+          done={{ title: 'Put in', amount: money(amount, asset), text: 'Lends at your rate', rows: [{ label: 'Vault', value: vault.name }] }}
+        >
+          <Line label={<><Glyph name="vault" size={15} /> Into</>} value={vault.name} />
+          <Line label={<><Glyph name="percent" size={15} /> Waiting money earns</>} value={pct(d.venueRate)} />
+        </Confirm>
+      )}
+    </div>
   );
 }
 
@@ -76,7 +339,7 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
 
         <div className="step">
           <p className="step-label">
-            <span className="step-n">1</span>Whose money will it lend?
+            <span className="step-n">1</span>Whose money will it lend? <Hint tip="c-kind" />
           </p>
           <div className="tiles tiles-2" data-tour="vault-kind">
             <button type="button" className="tile" aria-pressed={kind === 'private'} onClick={() => setKind('private')}>
@@ -98,7 +361,7 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
                   </button>
                 ))}
               </div>
-              <p className="field-note">Set once. It can&apos;t change after the Vault is made.</p>
+              <p className="field-note">Set once. It can&apos;t change after the Vault is made. <Hint tip="c-fee" /></p>
             </>
           )}
         </div>
@@ -106,7 +369,7 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
         <div className="step">
           <p className="step-label">
             <span className="step-n">2</span>Which coin, and where does waiting money sit?
-            <Hint>Money not lent yet sits in a Project 0 pool and earns there.</Hint>
+            <Hint tip="c-waiting" />
           </p>
           <div className="tiles" data-tour="vault-coin">
             {LOAN_ASSETS.map((a) => (
@@ -129,7 +392,7 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
         <div className="step">
           <p className="step-label">
             <span className="step-n">3</span>How long is each round?
-            <Hint>Every loan from your Vault is due when the round ends. Then a new round starts.</Hint>
+            <Hint tip="c-term" />
           </p>
           <div className="choices" data-tour="vault-term" role="radiogroup" aria-label="Round length">
             {[7, 30, 60].map((d) => (
@@ -143,7 +406,7 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
         <div className="step" data-tour="vault-price">
           <p className="step-label">
             <span className="step-n">4</span>Your margin
-            <Hint>Your rate is the Project 0 rate plus your margin. The margin rises as more of the Vault is lent, so the last money out earns the most.</Hint>
+            <Hint tip="c-margin" />
           </p>
           <div className="choices" role="radiogroup" aria-label="Margin">
             {PRICING.map((p) => (
@@ -158,7 +421,7 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
 
         <div className="step" data-tour="vault-markets">
           <p className="step-label">
-            <span className="step-n">5</span>What can borrowers put up, and how much will you lend against it?
+            <span className="step-n">5</span>What can borrowers put up, and how much will you lend against it? <Hint tip="c-ltv" />
           </p>
           <div className="choices" aria-label="What borrowers can put up">
             {allowed.map((c) => (
@@ -241,101 +504,6 @@ function CreateVault({ onDone, canCancel }: { onDone: () => void; canCancel: boo
   );
 }
 
-function VaultCard({ v }: { v: MyVault }) {
-  const { state: s, act } = useStore();
-  const asset = v.asset;
-  const start = asset === 'USDC' ? 5000 : asset === 'SOL' ? 20 : 0.04;
-  const [text, setText] = useState(trim(Math.min(start, walletOf(s, asset))));
-  const [asking, setAsking] = useState(false);
-  const amount = parseAmount(text);
-  const vault = v.vault;
-  const markets = Object.keys(vault.settings.markets) as MarketId[];
-  const pool = vault.kind === 'pool';
-
-  return (
-    <article className="card vault-card">
-      <div className="card-top">
-        <div className="card-name">
-          <Coin asset={asset} size={30} />
-          <div>
-            <p className="card-title">
-              {vault.name} <span className="pill-tag">{pool ? `Pool · you curate it · ${Math.round(vault.curatorFee * 100)}% fee` : 'Private'}</span>
-            </p>
-            <p className="muted small">
-              {vault.termDays}-day rounds · waiting money {vault.idleVenue === 'cash' ? 'parked' : `in ${s.banks.find((b) => b.id === vault.bankId)!.venue}`} · lends against{' '}
-              {markets.map(unit).join(', ')}
-              {vault.lendingPaused && ' · lending paused'}
-            </p>
-          </div>
-        </div>
-        <div className="card-date">
-          <span className="muted small">Round ends</span>
-          <strong>{weekday(vault.maturity)}</strong>
-          <span className="muted small">{inDays(vault.maturity, s.now)}</span>
-        </div>
-      </div>
-
-      <div className="vault-stats">
-        <div className="stat">
-          <span className="stat-label">In it</span>
-          <span className="stat-value">{money(v.deposits, asset)}</span>
-        </div>
-        <div className="stat">
-          <span className="stat-label">Lent out</span>
-          <span className="stat-value">{Math.round(v.lent * 100)}%</span>
-        </div>
-        <div className="stat">
-          <span className="stat-label">Borrowers pay now</span>
-          <span className="stat-value">{pct(v.borrowRate)}</span>
-        </div>
-        <div className="stat">
-          <span className="stat-label">{pool ? 'Lenders' : 'Loans'}</span>
-          <span className="stat-value">{pool ? v.lenders : v.loans}</span>
-        </div>
-        {pool && (
-          <div className="stat">
-            <span className="stat-label">Your fee</span>
-            <span className="stat-value tone-pos">{money(v.feeToCollect, asset)}</span>
-          </div>
-        )}
-      </div>
-
-      <div className="vault-add" data-tour="vault-add">
-        <AmountField id={`add-${vault.id}`} label="Put your money in" value={text} onChange={setText} asset={asset} max={walletOf(s, asset)} />
-        <button type="button" className="btn btn-primary" data-tour="vault-add-btn" disabled={!(amount > 0) || amount > walletOf(s, asset) + 1e-9} onClick={() => setAsking(true)}>
-          Put in {amount > 0 ? money(amount, asset) : ''}
-        </button>
-      </div>
-
-      <div className="card-actions vault-actions">
-        {pool && v.feeToCollect > 1e-9 && (
-          <button type="button" className="btn btn-primary" onClick={() => act((st) => claimCuratorFee(st, vault.id), { text: `Collected ${money(v.feeToCollect, asset)} in fees.` })}>
-            Collect fee
-          </button>
-        )}
-      </div>
-
-      {pool && <Lenders v={v} />}
-      <Rules v={v} />
-
-      {asking && (
-        <Confirm
-          art="lend"
-          title="Put money in"
-          big={money(amount, asset)}
-          confirm={`Put in ${money(amount, asset)}`}
-          onClose={() => setAsking(false)}
-          onConfirm={() => act((st) => deposit(st, vault.id, YOU, amount))}
-          done={{ title: 'Put in', amount: money(amount, asset), text: 'Lends at your rate', rows: [{ label: 'Vault', value: vault.name }] }}
-        >
-          <Line label={<><Glyph name="vault" size={15} /> Into</>} value={vault.name} />
-          <Line label={<><Glyph name="percent" size={15} /> Waiting money earns</>} value={vault.idleVenue === 'cash' ? 'nothing (parked)' : pct(s.banks.find((b) => b.id === vault.bankId)!.rate)} />
-        </Confirm>
-      )}
-    </article>
-  );
-}
-
 /** Who lends in a Pool Vault you curate, and how much each has in it. */
 function Lenders({ v }: { v: MyVault }) {
   const { state: s } = useStore();
@@ -348,7 +516,7 @@ function Lenders({ v }: { v: MyVault }) {
   if (!rows.length) return null;
   return (
     <div className="lenders">
-      <p className="group-title">Lenders</p>
+      <p className="group-title">Lenders <Hint tip="c-lenders" /></p>
       {rows.map((r) => (
         <div key={r.who} className="lender-row">
           <span>{r.who === YOU ? 'You' : nameOf(r.who)}</span>
@@ -381,7 +549,8 @@ function Rules({ v }: { v: MyVault }) {
     <div className="rules">
       <button type="button" className="link" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
         Change the rules {open ? '▴' : '▾'}
-      </button>
+      </button>{' '}
+      <Hint tip="c-rules" />
       {open && (
         <div className="rules-body">
           <p className="muted small">Changes apply at once to new loans. Open loans keep theirs.</p>

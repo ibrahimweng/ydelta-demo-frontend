@@ -89,7 +89,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
 
         <div className="step">
           <p className="step-label">
-            <span className="step-n">1</span>What do you want to borrow?
+            <span className="step-n">1</span>What do you want to borrow? <Hint tip="borrow-coin" />
           </p>
           <div className="tiles" data-tour="borrow-coin">
             {LOAN_ASSETS.map((a) => (
@@ -107,7 +107,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
         <div className="step" data-tour="borrow-collateral">
           <p className="step-label">
             <span className="step-n">2</span>What will you put up?
-            <Hint>It&apos;s locked until you repay, and keeps earning in Project 0 while it is.</Hint>
+            <Hint tip="borrow-collateral" />
           </p>
           <div className="tiles tiles-4">
             {collaterals.map((c) => (
@@ -152,7 +152,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
         <div className="step">
           <p className="step-label">
             <span className="step-n">3</span>Pay back by
-            <Hint>Each date is the end of a Vault&apos;s round. A later date usually costs a little more a year.</Hint>
+            <Hint tip="borrow-date" />
           </p>
           {options.length ? (
             <div className="offers" role="radiogroup" aria-label="Due date" data-tour="borrow-dates">
@@ -185,7 +185,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
           <div className="step">
             <p className="step-label">
               <span className="step-n">4</span>Credit vaults
-              <Hint>Every Vault whose round ends on your date. Your amount is taken from the cheapest first; if one can&apos;t lend it all, the next lends the rest.</Hint>
+              <Hint tip="borrow-vaults" />
             </p>
             <VaultSplit asset={asset} market={market} due={option.due} plan={option.plan} amount={amount} />
           </div>
@@ -197,13 +197,13 @@ function NewLoan({ onDone }: { onDone: () => void }) {
         <p className="summary-big">{option ? money(option.receive, asset) : money(0, asset)}</p>
         {option && (
           <>
-            <Line label="Fixed rate" value={`${pct(option.rate)} a year`} tone="pos" />
-            <Line label="Opening fee" value={money(option.plan.fee, asset)} />
-            <Line label={`You repay by ${weekday(option.due)}`} value={money(option.repay, asset)} strong />
-            <Line label="Locked until then" value={money(collateral, market)} />
+            <Line label={<>Fixed rate <Hint tip="b-rate" /></>} value={`${pct(option.rate)} a year`} tone="pos" />
+            <Line label={<>Opening fee <Hint tip="b-fee" /></>} value={money(option.plan.fee, asset)} />
+            <Line label={<>You repay by {weekday(option.due)} <Hint tip="b-repay" /></>} value={money(option.repay, asset)} strong />
+            <Line label={<>Locked until then <Hint tip="b-locked" /></>} value={money(collateral, market)} />
             <p className="summary-note">
               If {unit(market)} falls to {money(sell, 'USDC')} ({Math.round(drop * 100)}% lower), some of it is sold to repay the loan. Miss the due date by
-              more than a day and it is sold too.
+              more than a day and it is sold too. <Hint tip="b-sale" />
             </p>
           </>
         )}
@@ -295,7 +295,7 @@ export function FixRate({ onDone, button }: { onDone: () => void; button?: boole
           <Glyph name="trending-up" size={18} />
         </span>
         <p className="fix-text">
-          You owe <strong>{money(loan.debt, loan.asset)}</strong> on Project 0 at <strong>{pct(loan.rate)}</strong>, a rate that changes every hour.
+          You owe <strong>{money(loan.debt, loan.asset)}</strong> on Project 0 at <strong>{pct(loan.rate)}</strong>, a rate that changes every hour. <Hint tip="fix-rate" />
         </p>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)}>
           <Glyph name="lock" size={15} /> Fix my rate
@@ -385,10 +385,10 @@ function VaultSplit({ asset, market, due, plan, amount }: { asset: AssetId; mark
     <div className="vsplit" data-tour="borrow-vaults">
       <div className="vsplit-head" role="row">
         <span>Credit vault</span>
-        <span>Free to lend</span>
-        <span>Rate</span>
-        <span>Max LTV</span>
-        <span>You take</span>
+        <span>Free to lend <Hint tip="vs-free" /></span>
+        <span>Rate <Hint tip="vs-rate" /></span>
+        <span>Max LTV <Hint tip="vs-maxltv" /></span>
+        <span>You take <Hint tip="vs-take" /></span>
       </div>
       {rows.map((r) => (
         <div key={r.v.id} className={`vsplit-row${r.fill ? ' is-used' : ''}`} role="row">

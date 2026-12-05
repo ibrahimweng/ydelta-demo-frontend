@@ -295,6 +295,25 @@ export interface VaultRow {
   mine: boolean;
 }
 
+/**
+ * What a screen says a Vault has lent and what its next loan costs. The
+ * engine treats an empty Vault as full (it has nothing to lend); a person
+ * reads that as "0% lent, and the first loan pays the bottom of the curve".
+ */
+export function shownLent(s: State, v: Vault): number {
+  return principalOf(v) > 1e-9 ? lentShare(s, v) : 0;
+}
+
+export function shownLenderRate(s: State, v: Vault): number {
+  if (principalOf(v) > 1e-9) return lenderQuote(s, v);
+  return bankOf(s, v).rate + (v.settings.curve[0]?.spread ?? 0);
+}
+
+export function shownBorrowRate(s: State, v: Vault): number {
+  if (principalOf(v) > 1e-9) return borrowerQuote(s, v);
+  return bankOf(s, v).rate + (v.settings.curve[0]?.spread ?? 0) + s.fees.protocolSpread;
+}
+
 export function allVaults(s: State): VaultRow[] {
   return s.vaults
     .map((v) => ({
@@ -302,8 +321,8 @@ export function allVaults(s: State): VaultRow[] {
       asset: assetOf(s, v),
       venue: v.idleVenue === 'cash' ? 'Parked' : bankOf(s, v).venue,
       apr: blendedApr(s, v),
-      borrowRate: borrowerQuote(s, v),
-      lent: lentShare(s, v),
+      borrowRate: shownBorrowRate(s, v),
+      lent: shownLent(s, v),
       deposits: principalOf(v),
       open: v.kind === 'pool' && v.access === 'open',
       mine: v.curator === YOU,
@@ -345,8 +364,8 @@ export function vaultDetail(s: State, v: Vault): VaultDetail {
     termDays: v.termDays,
     ends: v.maturity,
     lenderApr: blendedApr(s, v),
-    borrowerApr: borrowerQuote(s, v),
-    lent: lentShare(s, v),
+    borrowerApr: shownBorrowRate(s, v),
+    lent: shownLent(s, v),
     total: principalOf(v),
     lendable: lendable(v),
     markets,
@@ -382,9 +401,9 @@ export function myVaults(s: State): MyVault[] {
       asset: assetOf(s, v),
       deposits: principalOf(v),
       mineIn: positionValue(s, v, YOU),
-      lent: lentShare(s, v),
-      lenderRate: lenderQuote(s, v),
-      borrowRate: borrowerQuote(s, v),
+      lent: shownLent(s, v),
+      lenderRate: shownLenderRate(s, v),
+      borrowRate: shownBorrowRate(s, v),
       loans: openLoans(s, v.id).length,
       feeToCollect: v.curatorFeeAccrued,
       lenders: Object.values(v.seats).filter((x) => x.shares > 1e-9).length,
