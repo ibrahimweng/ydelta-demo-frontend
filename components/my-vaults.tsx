@@ -7,7 +7,7 @@ import { COLLATERALS, LIMITS, LOAN_ASSETS, PRICING, YOU, myVaults, vaultDetail, 
 import { day, inDays, money, moment, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Glyph } from './glyph';
-import { AmountField, Coin, Confirm, Hint, Line, trim, unit } from './ui';
+import { AmountField, Coin, Confirm, Hint, LayoutToggle, Line, trim, unit, useLayout } from './ui';
 
 type Kind = 'private' | 'pool';
 
@@ -16,7 +16,7 @@ export function MyVaults() {
   const { state: s } = useStore();
   const mine = myVaults(s);
   const [creating, setCreating] = useState(mine.length === 0);
-  const [layout, setLayout] = useLayout();
+  const [layout, setLayout] = useLayout(LAYOUT, 'grid');
   const [openId, setOpenId] = useState<string | null>(null);
   const open = mine.find((v) => v.vault.id === openId);
   return (
@@ -28,14 +28,7 @@ export function MyVaults() {
         </h2>
         {!creating && (
           <div className="curate-tools">
-            <div className="layout-toggle" role="radiogroup" aria-label="Show as">
-              <button type="button" role="radio" aria-checked={layout === 'grid'} aria-label="Boxes" onClick={() => setLayout('grid')}>
-                <GridIcon />
-              </button>
-              <button type="button" role="radio" aria-checked={layout === 'list'} aria-label="Rows" onClick={() => setLayout('list')}>
-                <ListIcon />
-              </button>
-            </div>
+            <LayoutToggle value={layout} onChange={setLayout} />
             <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
               <Glyph name="plus" size={16} /> Create a Vault
             </button>
@@ -73,45 +66,6 @@ export function MyVaults() {
 const LAYOUT = 'ydelta-curate-layout';
 
 /** Boxes or rows, remembered for this browser. */
-function useLayout(): ['grid' | 'list', (l: 'grid' | 'list') => void] {
-  const [l, setL] = useState<'grid' | 'list'>('grid');
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem(LAYOUT) === 'list') setL('list');
-    } catch {}
-  }, []);
-  return [
-    l,
-    (x) => {
-      setL(x);
-      try {
-        window.localStorage.setItem(LAYOUT, x);
-      } catch {}
-    },
-  ];
-}
-
-function GridIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
-      <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
-      <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
-      <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
-      <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
-    </svg>
-  );
-}
-
-function ListIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="3.5" y="4" width="5" height="5" rx="1.5" />
-      <rect x="3.5" y="15" width="5" height="5" rx="1.5" />
-      <path d="M12 6.5h8.5M12 17.5h8.5" />
-    </svg>
-  );
-}
-
 const kindText = (v: MyVault) => (v.vault.kind === 'pool' ? `Pool · ${Math.round(v.vault.curatorFee * 100)}% fee` : 'Private');
 
 /** One Vault as a box, after Aave's market cards. */

@@ -25,7 +25,7 @@ import {
   vaultById,
 } from './sim/engine.ts';
 import { DAY, YEAR } from './sim/rates.ts';
-import { borrowerQuote, lendable, lenderQuote, lentShare, nameOf, openLoans } from './sim/engine.ts';
+import { borrowerQuote, floorQuote, lendable, lenderQuote, lentShare, nameOf, nowQuote, openLoans } from './sim/engine.ts';
 import type { CurvePoint, MarketTerms } from './sim/types.ts';
 
 
@@ -108,6 +108,9 @@ export interface BorrowOption {
   maxLtv: number;
   /** Every Vault lending this loan. */
   vaults: Vault[];
+  /** What the Vaults lend for this date, and what they can't. The rest is borrowed variable, offered, or left. */
+  filled: number;
+  unfilled: number;
 }
 
 /** Every due date a loan of `amount` can be had for, cheapest first. */
@@ -123,28 +126,35 @@ export function borrowOptions(s: State, asset: AssetId, market: MarketId, amount
   const out: BorrowOption[] = [];
   for (const due of dues) {
     const plan = planTake(s, market, YOU, amount, ANY_RATE, collateral, { asset, due });
-    if (plan.filled <= 0 || plan.unfilled > amount * 1e-6) continue;
-    const vaults = plan.fills.map((f) => vaultById(s, f.vaultId));
+    const here = s.vaults.filter((v) => assetOf(s, v) === asset && v.settings.markets[market] && v.maturity === due);
+    const vaults = plan.fills.length ? plan.fills.map((f) => vaultById(s, f.vaultId)) : here;
     const interest = plan.fills.reduce((a, f) => a + (f.amount * f.borrowerRate * (due - s.now)) / YEAR, 0);
+    const unfilled = plan.unfilled > amount * 1e-6 ? plan.unfilled : 0;
     out.push({
       due,
       plan,
-      rate: plan.avgBorrowerRate,
+      rate: plan.filled > 0 ? plan.avgBorrowerRate : Math.min(...here.map((v) => borrowerQuote(s, v))),
       interest,
       receive: plan.filled - plan.fee,
       repay: plan.filled + interest,
       liqLtv: Math.min(...vaults.map((v) => v.settings.markets[market]!.liqLtv)),
       maxLtv: Math.min(...vaults.map((v) => v.settings.markets[market]!.maxLtv)),
       vaults,
+      filled: plan.filled,
+      unfilled,
     });
   }
-  return out.sort((a, b) => a.due - b.due);
+  // Dates whose Vaults have nothing to lend show only when no date has anything.
+  const some = out.filter((o) => o.filled > 0);
+  return (some.length ? some : out).sort((a, b) => a.due - b.due);
 }
 
-/** The date to start on: the cheapest at least a week away, or the cheapest of all. */
+/** The date to start on: one the Vaults fill in full, the cheapest at least a week away; else the one they fill most. */
 export function defaultOption(options: BorrowOption[], now: number): BorrowOption | undefined {
-  const week = options.filter((o) => o.due - now >= 7 * DAY);
-  const pool = week.length ? week : options;
+  const full = options.filter((o) => !o.unfilled);
+  if (!full.length) return [...options].sort((a, b) => b.filled - a.filled || a.rate - b.rate)[0];
+  const week = full.filter((o) => o.due - now >= 7 * DAY);
+  const pool = week.length ? week : full;
   return [...pool].sort((a, b) => a.rate - b.rate)[0];
 }
 
@@ -197,6 +207,20 @@ export function fixOptions(s: State): FixOption[] {
     });
   }
   return out.sort((a, b) => a.due - b.due);
+}
+
+// ─── Offers ─────────────────────────────────────────────────────────────
+
+/** Your offers that wait to be filled, newest first. */
+export const myOffers = (s: State) => (s.offers ?? []).filter((o) => o.who === YOU).sort((a, b) => b.postedAt - a.postedAt);
+
+/** How likely an offer at this rate is to fill, from what the Vaults for its date quote now and could quote at best. */
+export function offerOdds(s: State, asset: AssetId, market: MarketId, due: number, cap: number): { word: string; tone: 'pos' | 'warn' | 'neg'; now: number | null } {
+  const now = nowQuote(s, asset, market, due);
+  const floor = floorQuote(s, asset, market, due);
+  if (now !== null && cap >= now - 1e-9) return { word: 'Fills as lenders add money', tone: 'pos', now };
+  if (floor !== null && cap >= floor - 1e-9) return { word: 'Fills once Vaults have more to lend', tone: 'warn', now };
+  return { word: "Won't fill at today's rates", tone: 'neg', now };
 }
 
 // ─── Your money ─────────────────────────────────────────────────────────

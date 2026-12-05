@@ -5,6 +5,7 @@ import type {
   Fill,
   Loan,
   MarketId,
+  Offer,
   Result,
   RoleId,
   Skip,
@@ -254,9 +255,11 @@ function placeHeld(s: State, v: Vault): number {
 
 /** Runs after money reaches a Vault. The keeper service pays the queue and places the rest. */
 function afterInflow(s: State, v: Vault) {
-  if (!s.keeperAuto) return;
-  payQueue(s, v);
-  placeHeld(s, v);
+  if (s.keeperAuto) {
+    payQueue(s, v);
+    placeHeld(s, v);
+  }
+  matchOffers(s);
 }
 
 function closeLoan(s: State, l: Loan, how: Loan['closedHow']) {
@@ -523,8 +526,11 @@ export function lowestLimit(s: State, market: MarketId, who: string, amount: num
   return Math.ceil(hi * 10000 - 1e-6) / 10000;
 }
 
-function openFills(s: State, plan: TakePlan, market: MarketId, who: string, collateral: number, amount: number) {
-  for (const f of plan.fills) {
+function openFills(s: State, plan: TakePlan, market: MarketId, who: string, collateral: number, amount: number, rateFloor = 0) {
+  for (const f0 of plan.fills) {
+    // A filled offer pays the rate it set when that is above the Vault's quote; lenders get the difference.
+    const lift = Math.max(0, rateFloor - f0.borrowerRate);
+    const f = { ...f0, borrowerRate: f0.borrowerRate + lift, lenderRate: f0.lenderRate + lift };
     const v = vaultById(s, f.vaultId);
     const terms = v.settings.markets[market]!;
     s.seq += 1;
@@ -583,6 +589,165 @@ export function take(s0: State, market: MarketId, who: string, amount: number, l
   openFills(s, plan, market, who, collateral, amount);
   return ok(s);
 }
+
+// ─── What happens to the part the Vaults can't lend ──────────────────────
+
+/** As the live program's PlaceOrder residual modes: borrow it from P0 at a variable rate, post it as an offer, or drop it. */
+export type RestMode = 'variable' | 'offer' | 'drop';
+
+export interface RestOptions {
+  mode: RestMode;
+  /** For an offer: the most the borrower pays. */
+  rateCap?: number;
+  /** For an offer: when it stops waiting. Null waits until the due date. */
+  expires?: number | null;
+}
+
+/** The P0 bank a variable-rate borrow of this asset uses: the one you already owe, or the cheapest. */
+export function p0BankFor(s: State, who: string, asset: AssetId): { bank: Bank | null; why: string | null } {
+  const a = s.p0Accounts[who];
+  if (a && a.debt > dust(s, bankById(s, a.bankId).asset)) {
+    const b = bankById(s, a.bankId);
+    return b.asset === asset ? { bank: b, why: null } : { bank: null, why: `You already owe ${UNIT[b.asset]} on P0. Repay or fix that loan first.` };
+  }
+  const banks = s.banks.filter((b) => b.asset === asset).sort((x, y) => x.borrowRate - y.borrowRate);
+  return banks[0] ? { bank: banks[0], why: null } : { bank: null, why: `P0 does not lend ${UNIT[asset]}.` };
+}
+
+/**
+ * Borrows from the Vaults for one due date, cheapest first, then handles the
+ * rest as the borrower chose. All in one step, as the live program's PlaceOrder.
+ */
+export function borrow(s0: State, market: MarketId, who: string, amount: number, collateral: number, opts: TakeOptions & { due: number }, rest: RestOptions): Result {
+  const s = clone(s0);
+  const asset = opts.asset ?? 'USDC';
+  if (asset === market) return fail('The collateral must be a different asset from the one you borrow.');
+  if (!(amount > 0)) return fail('Enter an amount to borrow.');
+  if (!(collateral > 0)) return fail('Post some collateral first.');
+  if (balance(s, who, market) < collateral - 1e-9) return fail('Your wallet does not hold that much collateral.');
+  const plan = planTake(s, market, who, amount, ANY_LIMIT, collateral, opts);
+  const left = plan.unfilled > dust(s, asset) ? plan.unfilled : 0;
+  if (!(plan.filled > 0) && (!left || rest.mode === 'drop')) return fail('No Vault can lend this right now.');
+  const restColl = left ? collateral * (left / amount) : 0;
+  if (left && rest.mode === 'offer') {
+    if (left < inAsset(s, asset, s.fees.minLoan) - 1e-9) return fail('The offer would be under the minimum loan size.');
+    if (!(rest.rateCap! > 0)) return fail('Set the most you will pay.');
+  }
+  let p0: Bank | null = null;
+  if (left && rest.mode === 'variable') {
+    const pick = p0BankFor(s, who, asset);
+    if (!pick.bank) return fail(pick.why!);
+    p0 = pick.bank;
+  }
+  // The Vaults' part.
+  if (plan.filled > 0) {
+    credit(s, who, market, -collateral * (plan.filled / amount));
+    credit(s, who, asset, plan.filled - plan.fee);
+    openFills(s, plan, market, who, collateral, amount);
+  }
+  if (!left || rest.mode === 'drop') return ok(s);
+  credit(s, who, market, -restColl);
+  if (p0) {
+    const a = (s.p0Accounts[who] ??= { bankId: p0.id, debt: 0, collateral: {} });
+    a.bankId = p0.id;
+    a.debt += left;
+    a.collateral[market] = (a.collateral[market] ?? 0) + restColl;
+    credit(s, who, asset, left);
+    log(s, ['borrower'], `${nameOf(who)} borrowed ${amountText(left, asset)} on P0 at a variable rate`, `The Vaults could not lend it all. The rest came from the P0 bank at ${pct(p0.borrowRate)} today, and can be fixed later.`, 'ok', {
+      wallets: [who],
+      note: `Borrowed ${amountText(left, asset)} on P0 at a variable rate, ${pct(p0.borrowRate)} today. You can fix it later.`,
+    });
+    return ok(s);
+  }
+  s.seq += 1;
+  const offer: Offer = { id: `O${s.seq}`, who, asset, market, amount: left, collateral: restColl, rateCap: rest.rateCap!, due: opts.due, expires: rest.expires ?? null, postedAt: s.now, filled: 0 };
+  (s.offers ??= []).push(offer);
+  log(s, ['borrower', 'curator'], `${nameOf(who)} posted an offer to borrow ${amountText(left, asset)} at up to ${pct(offer.rateCap)}`, 'It waits for Vaults with this due date to have money to lend.', 'ok', {
+    wallets: [who],
+    note: `Posted an offer to borrow ${amountText(left, asset)} at up to ${pct(offer.rateCap)}, due ${new Date(offer.due).toUTCString().slice(5, 11)}.`,
+  });
+  matchOffers(s);
+  return ok(s);
+}
+
+/** Fills waiting offers from Vaults that have money to lend at or below each offer's cap. Anyone can run it, as the live MatchCrank. */
+function matchOffers(s: State) {
+  if (!s.offers?.length) return;
+  for (const o of [...s.offers].sort((a, b) => b.rateCap - a.rateCap || a.postedAt - b.postedAt)) {
+    const plan = planTake(s, o.market, o.who, o.amount, o.rateCap, o.collateral, { asset: o.asset, due: o.due });
+    if (!(plan.filled > 0)) continue;
+    const share = plan.filled / o.amount;
+    credit(s, o.who, o.asset, plan.filled - plan.fee);
+    openFills(s, plan, o.market, o.who, o.collateral, o.amount, o.rateCap);
+    o.collateral -= o.collateral * share;
+    o.amount -= plan.filled;
+    o.filled += plan.filled;
+    const done = o.amount <= dust(s, o.asset) || o.amount < inAsset(s, o.asset, s.fees.minLoan) - 1e-9;
+    log(s, ['borrower'], `${whose(o.who)} offer was filled for ${amountText(plan.filled, o.asset)}`, done ? 'The offer is done.' : `${amountText(o.amount, o.asset)} still waits.`, 'ok', {
+      wallets: [o.who],
+      note: done ? `Your offer filled: ${amountText(plan.filled, o.asset)} borrowed at ${pct(o.rateCap)}.` : `Your offer filled ${amountText(plan.filled, o.asset)}. ${amountText(o.amount, o.asset)} still waits.`,
+    });
+    if (done) endOffer(s, o, null);
+  }
+}
+
+/** Ends an offer and returns the collateral it still holds. */
+function endOffer(s: State, o: Offer, why: string | null) {
+  if (o.collateral > 0) credit(s, o.who, o.market, o.collateral);
+  s.offers = (s.offers ?? []).filter((x) => x.id !== o.id);
+  if (why) {
+    log(s, ['borrower'], `${whose(o.who)} offer ended: ${why}`, `${amountText(o.collateral, o.market)} went back to the wallet.`, 'deadline', {
+      wallets: [o.who],
+      note: `Your offer ended (${why}). ${amountText(o.collateral, o.market)} is back in your wallet.`,
+    });
+  }
+}
+
+function expireOffers(s: State) {
+  for (const o of [...(s.offers ?? [])]) {
+    if (o.expires !== null && s.now >= o.expires) endOffer(s, o, 'it reached its end time');
+    else if (s.now >= o.due) endOffer(s, o, 'its due date passed');
+  }
+}
+
+export function cancelOffer(s0: State, who: string, offerId: string): Result {
+  const s = clone(s0);
+  const o = s.offers?.find((x) => x.id === offerId && x.who === who);
+  if (!o) return fail('That offer is no longer waiting.');
+  endOffer(s, o, 'you cancelled it');
+  return ok(s);
+}
+
+/** Changes an offer's rate cap or end time. As the live UpdateOrder, it then tries to fill again. */
+export function updateOffer(s0: State, who: string, offerId: string, rateCap: number, expires: number | null): Result {
+  const s = clone(s0);
+  const o = s.offers?.find((x) => x.id === offerId && x.who === who);
+  if (!o) return fail('That offer is no longer waiting.');
+  if (!(rateCap > 0)) return fail('Set the most you will pay.');
+  if (expires !== null && expires <= s.now) return fail('Pick an end time in the future.');
+  o.rateCap = rateCap;
+  o.expires = expires;
+  o.postedAt = s.now;
+  matchOffers(s);
+  return ok(s);
+}
+
+/** The lowest rate a Vault with this due date could quote: its curve's start, with nothing lent. */
+export function floorQuote(s: State, asset: AssetId, market: MarketId, due: number): number | null {
+  const vs = s.vaults.filter((v) => assetOf(s, v) === asset && v.settings.markets[market] && v.maturity === due && !lendingBlock(s, v, market));
+  if (!vs.length) return null;
+  return Math.min(...vs.map((v) => bankOf(s, v).rate + spreadAt(v.settings.curve, 0) + s.fees.protocolSpread));
+}
+
+/** The rate a Vault with this due date quotes now, the cheapest of them. */
+export function nowQuote(s: State, asset: AssetId, market: MarketId, due: number): number | null {
+  const vs = s.vaults.filter((v) => assetOf(s, v) === asset && v.settings.markets[market] && v.maturity === due && !lendingBlock(s, v, market));
+  if (!vs.length) return null;
+  return Math.min(...vs.map((v) => borrowerQuote(s, v)));
+}
+
+const ANY_LIMIT = 0.6;
+const whose = (who: string) => (nameOf(who) === 'You' ? 'Your' : `${nameOf(who)}'s`);
 
 /** Borrows from one Vault only: how the demo's sample borrower takes a quote from a Vault you made. */
 export function takeFrom(s0: State, vaultId: string, market: MarketId, who: string, amount: number, collateral: number): Result {
@@ -836,6 +1001,7 @@ export function updateVault(s0: State, vaultId: string, who: string, settings: V
   v.settings = settings;
   v.pending = null;
   log(s, ALL_LENDING, `${v.name} changed its rules: ${note}`, 'New loans use the new rules. Open loans keep theirs.', 'ok', { vaultId: v.id, wallets: [who], note: `Changed the rules of ${v.name}: ${note}.` });
+  matchOffers(s);
   return ok(s);
 }
 
@@ -1308,6 +1474,10 @@ function nextBoundary(s: State): number {
     consider(v.maturity);
     consider(v.liftAt);
   }
+  for (const o of s.offers ?? []) {
+    consider(o.expires);
+    consider(o.due);
+  }
   for (const l of openLoans(s)) {
     if (l.status === 'due') {
       consider(graceEnd(l.due));
@@ -1332,6 +1502,8 @@ function atBoundary(s: State) {
   }
   othersRepay(s);
   if (s.keeperAuto) keeperPass(s, 'keeper');
+  expireOffers(s);
+  matchOffers(s);
 }
 
 export function advanceTo(s0: State, target: number): Result {

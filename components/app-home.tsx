@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AssetId, Vault } from '@/lib/sim/types.ts';
 import { assetOf } from '@/lib/sim/engine.ts';
+import { TipsProvider } from './tips';
 import { PRO_TABS, SIMPLE_TABS, isProTab, isTab, type Tab } from '@/lib/tabs';
 import type { GlyphName } from '@/lib/glyphs';
 import { deposits, myLoans, walletDollars } from '@/lib/views';
@@ -92,6 +93,7 @@ function Home() {
   return (
     <TourProvider setTab={setTab}>
       <KitProvider goTab={setTab} pro={pro}>
+      <TipsProvider goTab={setTab} lendInto={lendInto}>
       <div className="app">
         <header className="topbar">
           <div className="topbar-in">
@@ -134,6 +136,7 @@ function Home() {
         </main>
         <ToastView />
       </div>
+      </TipsProvider>
       </KitProvider>
     </TourProvider>
   );

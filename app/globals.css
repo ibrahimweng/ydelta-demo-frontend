@@ -8427,3 +8427,412 @@ body:has(.landing) {
   font-size: 13px;
   text-align: right;
 }
+
+/* ── Borrow: what happens to the part the Vaults can't lend ─────────────── */
+.tone-neg {
+  color: var(--neg);
+}
+
+.badge-warn {
+  background: var(--warn-wash);
+  color: var(--warn);
+  white-space: nowrap;
+}
+
+.rest-head {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.rest-head strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.rest-head .hint {
+  margin-left: 6px;
+}
+
+.rest-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rest-choice {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rest-choice:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rest-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.rest-sub {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.offer-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--bg-control);
+  font-size: 14px;
+}
+
+.offer-rate-row,
+.offer-ends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-2);
+}
+
+.offer-rate-row > span:first-child,
+.offer-ends > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg-selected);
+  color: var(--text);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.stepper button:hover {
+  background: var(--bg-strong);
+}
+
+.stepper strong {
+  min-width: 72px;
+  font-size: 22px;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.offer-odds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.offer-odds .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chip[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--text);
+}
+
+.offer-actions-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ── Lists as rows or boxes ─────────────────────────────────────────────── */
+.dash-bar,
+.list-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.box {
+  cursor: default;
+}
+
+.box-open {
+  cursor: pointer;
+}
+
+.box .vbox-top {
+  position: relative;
+}
+
+.box-flag {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-selected);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.vbox-figure.tone-pos {
+  color: var(--pos);
+}
+
+.vbox-figure.tone-neg {
+  color: var(--neg);
+}
+
+.vbox-facts strong.tone-warn {
+  color: var(--warn);
+}
+
+.vbox-facts strong.tone-neg {
+  color: var(--neg);
+}
+
+.vbox-label .hint,
+.vbox-facts .hint {
+  margin-left: 4px;
+}
+
+.box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.agrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.abox {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 96px;
+  padding: 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg-card);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms var(--ease);
+}
+
+.abox:hover {
+  background: var(--bg-control);
+}
+
+.pcell-act {
+  gap: 8px;
+}
+
+/* ── Test tips, bottom left ─────────────────────────────────────────────── */
+.tipdock {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  z-index: 40;
+  display: grid;
+  gap: 8px;
+  width: 320px;
+}
+
+.tip {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--bg-control);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+  animation: tip-in 320ms var(--ease) backwards;
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.tip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tip-head strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.tip-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+
+.tip-test {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-selected);
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.tip-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.tip-x:hover {
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.tip-body {
+  display: grid;
+  gap: 10px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.tip-range {
+  width: 100%;
+  flex: none;
+}
+
+.tip-read {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tip-actions .btn-sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+@media (max-width: 960px) {
+  .tipdock .tip:not(:first-child) {
+    display: none;
+  }
+
+  .tipdock {
+    right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    left: 12px;
+    width: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .rest-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tip {
+    animation: none;
+  }
+}
+
+.tip-fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tip.is-folded {
+  padding-bottom: 14px;
+}
+
+.tip.is-folded .tip-body {
+  display: none;
+}

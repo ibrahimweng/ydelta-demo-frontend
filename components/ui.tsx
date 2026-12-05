@@ -514,3 +514,120 @@ export function Hint({ tip, children }: { tip?: string; children?: React.ReactNo
     </>
   );
 }
+
+// ─── Rows or boxes ──────────────────────────────────────────────────────
+
+export type Layout = 'grid' | 'list';
+
+/** A list's layout, remembered per list in this browser. */
+export function useLayout(key: string, start: Layout = 'list'): [Layout, (l: Layout) => void] {
+  const [l, setL] = useState<Layout>(start);
+  useEffect(() => {
+    try {
+      const v = window.localStorage.getItem(key);
+      setL(v === 'grid' || v === 'list' ? v : start);
+    } catch {}
+  }, [key, start]);
+  return [
+    l,
+    (x) => {
+      setL(x);
+      try {
+        window.localStorage.setItem(key, x);
+      } catch {}
+    },
+  ];
+}
+
+/** The switch between boxes and rows, after Aave's. */
+export function LayoutToggle({ value, onChange }: { value: Layout; onChange: (l: Layout) => void }) {
+  return (
+    <div className="layout-toggle" role="radiogroup" aria-label="Show as">
+      <button type="button" role="radio" aria-checked={value === 'grid'} aria-label="Boxes" onClick={() => onChange('grid')}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+          <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
+          <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
+          <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
+          <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
+        </svg>
+      </button>
+      <button type="button" role="radio" aria-checked={value === 'list'} aria-label="Rows" onClick={() => onChange('list')}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <rect x="3.5" y="4" width="5" height="5" rx="1.5" />
+          <rect x="3.5" y="15" width="5" height="5" rx="1.5" />
+          <path d="M12 6.5h8.5M12 17.5h8.5" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/**
+ * One item as a box: what it is, the one figure, a few facts, and its actions.
+ * The box opens the item; buttons inside it act on their own.
+ */
+export function Box({
+  asset,
+  title,
+  sub,
+  label,
+  figure,
+  tone,
+  facts,
+  onOpen,
+  tour,
+  flag,
+  children,
+}: {
+  asset: AssetId;
+  title: React.ReactNode;
+  sub: React.ReactNode;
+  label: React.ReactNode;
+  figure: React.ReactNode;
+  tone?: 'pos' | 'neg' | 'warn';
+  facts: [React.ReactNode, React.ReactNode, ('pos' | 'neg' | 'warn')?][];
+  onOpen?: () => void;
+  tour?: string;
+  /** A short tag at the top right, such as Due now. */
+  flag?: { text: string; tone: 'pos' | 'neg' | 'warn' };
+  children?: React.ReactNode;
+}) {
+  const open = onOpen
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        onClick: (e: React.MouseEvent) => {
+          if ((e.target as HTMLElement).closest('button, input, a, .box-more')) return;
+          onOpen();
+        },
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === 'Enter' && e.target === e.currentTarget) onOpen();
+        },
+      }
+    : {};
+  return (
+    <div className={`vbox box${onOpen ? ' box-open' : ''}`} data-tour={tour} {...open}>
+      <span className="vbox-top">
+        <Coin asset={asset} size={24} />
+        <span className="vbox-name">
+          <strong>{title}</strong>
+          <span>{sub}</span>
+        </span>
+        {flag && <span className={`box-flag tone-${flag.tone}`}>{flag.text}</span>}
+      </span>
+      <span className="vbox-main">
+        <span className="vbox-label">{label}</span>
+        <span className={`vbox-figure${tone ? ` tone-${tone}` : ''}`}>{figure}</span>
+      </span>
+      <span className="vbox-facts">
+        {facts.map(([k, v, t], i) => (
+          <span key={i}>
+            <span>{k}</span>
+            <strong className={t ? `tone-${t}` : undefined}>{v}</strong>
+          </span>
+        ))}
+      </span>
+      {children && <div className="box-actions">{children}</div>}
+    </div>
+  );
+}

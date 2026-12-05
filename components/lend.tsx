@@ -8,6 +8,7 @@ import { day, dollarsShort, inDays, money, parseAmount, pct, weekday } from '@/l
 import { useStore } from './store';
 import { Glyph } from './glyph';
 import { VaultDetails } from './vault-details';
+import { useTips } from './tips';
 import { AmountSlider, Coin, Confirm, Hint, Line, trim, unit, type Done } from './ui';
 
 const START_AMOUNT: Record<AssetId, number> = { USDC: 1000, SOL: 10, BTC: 0.01, JITOSOL: 5 };
@@ -65,6 +66,30 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
     setVaultId(null);
     setAmountText(trim(Math.min(START_AMOUNT[a], walletOf(s, a))));
   };
+
+  // Short of money, or the Vault is short of room: a tip offers the way on.
+  const tips = useTips();
+  useEffect(() => {
+    if (!choice || amount <= 0) return;
+    const t = window.setTimeout(() => {
+      if (amount > have + 1e-9) tips.once({ kind: 'topup', asset, need: amount });
+      else if (!choice.open || amount > choice.room + 1e-9) {
+        const alt = terms.flatMap((x) => x.options.map((o) => ({ ...o, termDays: x.termDays }))).filter((o) => o.open && o.room >= amount && o.vault.id !== choice.vault.id).sort((a, b) => b.apr - a.apr)[0];
+        if (alt)
+          tips.once({
+            kind: 'room',
+            text: `${choice.vault.name} can't take ${money(amount, asset)}. ${alt.vault.name} can, at ${pct(alt.apr)}.`,
+            action: `Use ${alt.vault.name}`,
+            run: () => {
+              setTermDays(alt.termDays);
+              setVaultId(alt.vault.id);
+            },
+          });
+      }
+    }, 700);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amount, have, choice?.vault.id, choice?.room]);
 
   const earned = choice ? earnedBy(s, choice.vault, amount) : 0;
   const payBy = choice ? paidByIfAskedNow(s, choice.vault) : 0;

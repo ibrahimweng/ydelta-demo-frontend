@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { AssetId, State } from "@/lib/sim/types.ts";
-import { repay, requestWithdraw, withdrawBalance } from "@/lib/sim/engine.ts";
+import type { AssetId, Offer, State } from "@/lib/sim/types.ts";
+import { cancelOffer, repay, requestWithdraw, updateOffer, withdrawBalance } from "@/lib/sim/engine.ts";
 import { DAY } from "@/lib/sim/rates.ts";
 import {
   YOU,
   deposits,
   myHistory,
   myLoans,
+  myOffers,
+  offerOdds,
   p0Loan,
   paidByIfAskedNow,
   walletDollars,
@@ -27,9 +29,10 @@ import {
 } from "@/lib/format";
 import { useStore } from "./store";
 import { Glyph } from "./glyph";
-import { AmountField, Coin, Confirm, Hint, Line, trim, unit } from "./ui";
+import { AmountField, Box, Coin, Confirm, Hint, LayoutToggle, Line, trim, unit, useLayout } from "./ui";
 import { FixRate } from "./borrow";
 import { VaultDetails } from "./vault-details";
+import { useTips } from "./tips";
 
 type View = "all" | "borrowing" | "lending" | "activity";
 
@@ -226,10 +229,12 @@ export function Money({
   const list = needs(s, data, act);
   const any = data.deps.length > 0 || data.loans.length > 0;
   const nextLoan = data.loans.find((l) => !l.overdue);
+  const offers = myOffers(s);
+  const [layout, setLayout] = useLayout(`ydelta-dash-${view}`);
 
   const VIEWS: { id: View; label: string; n?: number }[] = [
     { id: "all", label: "All" },
-    { id: "borrowing", label: "Borrowing", n: data.loans.length + (p0Loan(s) ? 1 : 0) },
+    { id: "borrowing", label: "Borrowing", n: data.loans.length + (p0Loan(s) ? 1 : 0) + offers.length },
     { id: "lending", label: "Lending", n: data.deps.length },
     { id: "activity", label: "Activity" },
   ];
@@ -260,6 +265,7 @@ export function Money({
         </div>
       </div>
 
+      <div className="dash-bar">
       <div className="seg" role="tablist" aria-label="Show">
         {VIEWS.map((v) => (
           <button
@@ -273,6 +279,8 @@ export function Money({
             {v.n ? <span className="seg-n">{v.n}</span> : null}
           </button>
         ))}
+      </div>
+        {view !== "all" && <LayoutToggle value={layout} onChange={setLayout} />}
       </div>
 
       {view === "all" && (
@@ -538,13 +546,28 @@ export function Money({
               sub={nextLoan ? inDays(nextLoan.loan.due, s.now) : undefined}
             />
           </div>
-          {data.loans.length || p0Loan(s) ? (
+          {data.loans.length || p0Loan(s) || offers.length ? (
+            layout === "grid" ? (
+              <div className="vgrid">
+                <P0Box onOpen={() => setSel({ kind: "p0" })} />
+                {offers.map((o) => (
+                  <OfferBox key={o.id} o={o} onOpen={() => setSel({ kind: "offer", id: o.id })} />
+                ))}
+                {data.loans.map((l) => (
+                  <LoanBox key={l.loan.id} l={l} pro={pro} onOpen={() => setSel({ kind: "loan", id: l.loan.id })} />
+                ))}
+              </div>
+            ) : (
             <PosTable kind="borrow" heads={[pro ? "Debt" : "You owe", <>{pro ? "Fixed APR" : "Fixed rate"} <Hint tip="b-rate" /></>, <>Due <Hint tip="pt-due" /></>, <>{pro ? "Collateral" : "Locked"} <Hint tip="pt-locked" /></>, ""]}>
               <P0Row onOpen={() => setSel({ kind: "p0" })} />
+              {offers.map((o) => (
+                <OfferRow key={o.id} o={o} onOpen={() => setSel({ kind: "offer", id: o.id })} />
+              ))}
               {data.loans.map((l) => (
                 <LoanRow key={l.loan.id} l={l} pro={pro} onOpen={() => setSel({ kind: "loan", id: l.loan.id })} />
               ))}
             </PosTable>
+            )
           ) : (
             <Empty
               title="Nothing borrowed yet"
@@ -599,11 +622,19 @@ export function Money({
             />
           </div>
           {data.deps.length ? (
+            layout === "grid" ? (
+              <div className="vgrid">
+                {data.deps.map((d) => (
+                  <DepositBox key={d.vault.id} d={d} onOpen={() => setSel({ kind: "dep", vaultId: d.vault.id })} />
+                ))}
+              </div>
+            ) : (
             <PosTable kind="lend" heads={["Lent", <>{pro ? "APY" : "Rate"} <Hint tip="lend-rate" /></>, <>Round ends <Hint tip="pt-roundends" /></>, <>Status <Hint tip="pt-status" /></>, ""]}>
               {data.deps.map((d) => (
                 <DepositRow key={d.vault.id} d={d} onOpen={() => setSel({ kind: "dep", vaultId: d.vault.id })} />
               ))}
             </PosTable>
+            )
           ) : (
             <Empty
               title="Nothing lent yet"
@@ -617,6 +648,16 @@ export function Money({
 
       {view === "activity" &&
         (history.length ? (
+          layout === "grid" ? (
+            <div className="agrid">
+              {history.slice(0, 60).map((e) => (
+                <button key={e.id} type="button" className="abox" onClick={() => setSel({ kind: "event", id: e.id })}>
+                  <span className="muted small">{moment(e.t)}</span>
+                  <span>{plain(e.note ?? e.title)}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
           <ol className="history">
             {history.slice(0, 60).map((e) => (
               <li key={e.id} className="history-open" {...rowOpen(() => setSel({ kind: "event", id: e.id }))}>
@@ -626,6 +667,7 @@ export function Money({
               </li>
             ))}
           </ol>
+          )
         ) : (
           <Empty
             title="No activity yet"
@@ -995,7 +1037,7 @@ function RepayButton({
 }
 
 /** What the drawer is showing: a loan, a lending position, the Project 0 loan, or one activity. */
-type Sel = { kind: "loan"; id: string } | { kind: "dep"; vaultId: string } | { kind: "p0" } | { kind: "event"; id: number };
+type Sel = { kind: "loan"; id: string } | { kind: "dep"; vaultId: string } | { kind: "p0" } | { kind: "offer"; id: string } | { kind: "event"; id: number };
 
 /** Opens a row's breakdown when the row itself is clicked, not one of its buttons. */
 const rowOpen = (open: () => void) => ({
@@ -1046,6 +1088,18 @@ function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
     if (e?.loanId && myLoans(s).some((l) => l.loan.id === e.loanId)) view = { kind: "loan", id: e.loanId };
     else if (e?.vaultId && deposits(s).some((d) => d.vault.id === e.vaultId)) view = { kind: "dep", vaultId: e.vaultId };
   }
+  // Opening a position brings its test tip back.
+  const tips = useTips();
+  const viewKey = JSON.stringify(view);
+  useEffect(() => {
+    if (view.kind === "dep") tips.show({ kind: "speed", vaultId: view.vaultId });
+    else if (view.kind === "offer") tips.show({ kind: "offer", offerId: view.id });
+    else if (view.kind === "loan") {
+      const l = myLoans(s).find((x) => x.loan.id === view.id);
+      if (l) tips.show(l.overdue || l.loan.due - s.now <= 3 * DAY ? { kind: "loan", loanId: view.id } : { kind: "price", loanId: view.id });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -1099,12 +1153,35 @@ function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
               ["If you ask now, paid by", day(paidByIfAskedNow(s, d.vault)), "dr-payby"],
             ]}
           />
+          <TakeOut d={d} />
           <p className="group-title drawer-sub">The Credit Vault</p>
           <VaultDetails vault={d.vault} />
           <History items={history.filter((e) => e.vaultId === d.vault.id)} />
         </>
       );
     }
+  } else if (view.kind === "offer") {
+    const o = myOffers(s).find((x) => x.id === view.id);
+    title = "Offer";
+    body = o ? (
+      <>
+        <DrawerHead asset={o.asset} figure={money(o.amount, o.asset)} line={`still to borrow · up to ${pct(o.rateCap)}`} />
+        <Facts
+          rows={[
+            ["Most you'll pay", `${pct(o.rateCap)} a year`, "b-offer-rate"],
+            ["Due", `${weekday(o.due)} · ${inDays(o.due, s.now)}`],
+            ["Ends", o.expires ? moment(o.expires) : "On the due date", "b-offer-ends"],
+            ["Locked while it waits", money(o.collateral, o.market)],
+            ["Borrowed through it", o.filled > 0 ? money(o.filled, o.asset) : "Nothing yet"],
+            ["Posted", moment(o.postedAt)],
+          ]}
+        />
+        <OfferEdit o={o} />
+        <History items={history.filter((e) => /offer/i.test(e.note ?? e.title))} />
+      </>
+    ) : (
+      <p className="muted">This offer is no longer waiting. It filled, ended or was cancelled.</p>
+    );
   } else if (view.kind === "p0") {
     const p = p0Loan(s);
     title = "Project 0 loan";
@@ -1198,6 +1275,258 @@ function History({ items }: { items: { id: number; t: number; title: string; not
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+// ─── Offers and boxes ───────────────────────────────────────────────────
+
+/** Change an offer's rate cap or end, or cancel it. */
+function OfferEdit({ o }: { o: Offer }) {
+  const { state: s, act } = useStore();
+  const [cap, setCap] = useState(o.rateCap);
+  const [ends, setEnds] = useState<"keep" | "1d" | "7d" | "due">("keep");
+  const odds = offerOdds(s, o.asset, o.market, o.due, cap);
+  const expires = ends === "keep" ? o.expires : ends === "1d" ? s.now + DAY : ends === "7d" ? s.now + 7 * DAY : null;
+  const changed = Math.abs(cap - o.rateCap) > 1e-9 || ends !== "keep";
+  return (
+    <div className="offer-form drawer-block">
+      <div className="offer-rate-row">
+        <span>Most you&apos;ll pay</span>
+        <span className="stepper">
+          <button type="button" aria-label="Lower" onClick={() => setCap((c) => Math.max(0.001, Math.round((c - 0.001) * 1000) / 1000))}>
+            −
+          </button>
+          <strong className={`tone-${odds.tone}`}>{pct(cap)}</strong>
+          <button type="button" aria-label="Higher" onClick={() => setCap((c) => Math.min(0.6, Math.round((c + 0.001) * 1000) / 1000))}>
+            +
+          </button>
+        </span>
+      </div>
+      <p className={`offer-odds tone-${odds.tone}`}>
+        <span className="dot" aria-hidden /> {odds.word}
+        {odds.now !== null && <span className="muted"> · Vaults quote {pct(odds.now)} now</span>}
+      </p>
+      <div className="offer-ends">
+        <span>Ends</span>
+        <span className="chips" role="radiogroup" aria-label="Offer ends">
+          {(
+            [
+              ["keep", o.expires ? `As set, ${day(o.expires)}` : "As set"],
+              ["1d", "In 1 day"],
+              ["7d", "In 7 days"],
+              ["due", "On the due date"],
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} type="button" role="radio" className="chip" aria-checked={ends === k} onClick={() => setEnds(k)}>
+              {label}
+            </button>
+          ))}
+        </span>
+      </div>
+      <div className="drawer-actions offer-actions-row">
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => act((st) => cancelOffer(st, YOU, o.id), { text: `Offer cancelled. ${money(o.collateral, o.market)} is back in your wallet.` })}
+        >
+          Cancel offer
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!changed}
+          onClick={() => {
+            if (act((st) => updateOffer(st, YOU, o.id, cap, expires), { text: "Offer updated." })) setEnds("keep");
+          }}
+        >
+          Save changes
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function OfferRow({ o, onOpen }: { o: Offer; onOpen: () => void }) {
+  const { state: s, act } = useStore();
+  const odds = offerOdds(s, o.asset, o.market, o.due, o.rateCap);
+  return (
+    <div className="prow prow-open" role="row" {...rowOpen(onOpen)}>
+      <div className="pcell pcell-asset" role="cell">
+        <Coin asset={o.asset} size={32} />
+        <span>
+          <span className="pcell-top">{money(o.amount, o.asset)}</span>
+          <span className="pcell-sub">Offer · waiting</span>
+        </span>
+      </div>
+      <Cell label="Rate" top={`up to ${pct(o.rateCap)}`} sub={<span className={`tone-${odds.tone}`}>{odds.word}</span>} />
+      <Cell label="Due" top={weekday(o.due)} sub={inDays(o.due, s.now)} />
+      <Cell label="Locked" top={money(o.collateral, o.market)} sub="until it fills" />
+      <div className="pcell pcell-act" role="cell">
+        <button type="button" className="btn btn-ghost btn-row" onClick={onOpen}>
+          Edit
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-row"
+          onClick={() => act((st) => cancelOffer(st, YOU, o.id), { text: `Offer cancelled. ${money(o.collateral, o.market)} is back in your wallet.` })}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function OfferBox({ o, onOpen }: { o: Offer; onOpen: () => void }) {
+  const { state: s, act } = useStore();
+  const odds = offerOdds(s, o.asset, o.market, o.due, o.rateCap);
+  return (
+    <Box
+      asset={o.asset}
+      title="Offer to borrow"
+      sub={`posted ${day(o.postedAt)}`}
+      label="Still to borrow"
+      figure={money(o.amount, o.asset)}
+      flag={{ text: "Waiting", tone: odds.tone }}
+      facts={[
+        ["Most you'll pay", pct(o.rateCap)],
+        ["Due", `${day(o.due)} · ${inDays(o.due, s.now)}`],
+        ["Locked", money(o.collateral, o.market)],
+        ["Odds", odds.word, odds.tone],
+      ]}
+      onOpen={onOpen}
+    >
+      <button type="button" className="btn btn-ghost btn-row" onClick={onOpen}>
+        Edit
+      </button>
+      <button
+        type="button"
+        className="btn btn-ghost btn-row"
+        onClick={() => act((st) => cancelOffer(st, YOU, o.id), { text: `Offer cancelled. ${money(o.collateral, o.market)} is back in your wallet.` })}
+      >
+        Cancel
+      </button>
+    </Box>
+  );
+}
+
+function LoanBox({ l, pro, onOpen }: { l: MyLoan; pro: boolean; onOpen: () => void }) {
+  const { state: s } = useStore();
+  const { loan, asset } = l;
+  const h = health(l);
+  return (
+    <Box
+      asset={asset}
+      title={l.vault.name}
+      sub={pro ? "Fixed-rate loan" : "Fixed rate"}
+      label={pro ? "Debt" : "You owe"}
+      figure={money(l.owed, asset)}
+      tone={l.overdue ? "neg" : undefined}
+      flag={l.overdue ? { text: "Due now", tone: "neg" } : undefined}
+      facts={[
+        [pro ? "Fixed APR" : "Fixed rate", pct(loan.borrowerRate), "pos"],
+        ["Due", `${day(loan.due)} · ${l.overdue ? "now" : inDays(loan.due, s.now)}`],
+        [pro ? "Collateral" : "Locked", money(loan.collateral, loan.market)],
+        [pro ? "LTV" : "Safety", pro ? `${Math.round(l.ltv * 100)}% / ${Math.round(loan.liqLtv * 100)}%` : h.word, h.tone === "hot" ? "neg" : h.tone === "watch" ? "warn" : undefined],
+      ]}
+      onOpen={onOpen}
+    >
+      <RepayButton l={l} row />
+    </Box>
+  );
+}
+
+function P0Box({ onOpen }: { onOpen: () => void }) {
+  const { state: s } = useStore();
+  const p = p0Loan(s);
+  if (!p) return null;
+  return (
+    <Box
+      asset={p.asset}
+      title="Project 0"
+      sub="variable rate"
+      label="You owe"
+      figure={money(p.debt, p.asset)}
+      facts={[
+        ["Rate", `${pct(p.rate)}, moving`],
+        ["Due", "No date"],
+        ["Locked", money(p.collateral, p.market)],
+      ]}
+      onOpen={onOpen}
+    >
+      <button type="button" className="btn btn-ghost btn-row" onClick={onOpen}>
+        <Glyph name="lock" size={16} /> Fix my rate
+      </button>
+    </Box>
+  );
+}
+
+function DepositBox({ d, onOpen }: { d: Deposit; onOpen: () => void }) {
+  const { state: s, act } = useStore();
+  return (
+    <Box
+      asset={d.asset}
+      title={d.vault.name}
+      sub="Lending"
+      label="Worth now"
+      figure={money(d.value, d.asset)}
+      flag={d.ready > 1e-6 ? { text: "Ready to move", tone: "pos" } : undefined}
+      facts={[
+        ["Rate", pct(d.apr), "pos"],
+        ["Round ends", `${day(d.vault.maturity)} · ${inDays(d.vault.maturity, s.now)}`],
+        ["On its way", d.leaving > 1e-6 ? money(d.leaving, d.asset) : "–"],
+      ]}
+      onOpen={onOpen}
+    >
+      {d.ready > 1e-6 ? (
+        <button
+          type="button"
+          className="btn btn-ghost btn-row"
+          onClick={() => act((st) => withdrawBalance(st, d.vault.id, YOU), { text: `Done. ${money(d.ready, d.asset)} is in your wallet.` })}
+        >
+          <Glyph name="wallet" size={16} /> Move to wallet
+        </button>
+      ) : (
+        <button type="button" className="btn btn-ghost btn-row" onClick={onOpen}>
+          {d.value - d.leaving > 1e-6 ? "Take out" : "Details"}
+        </button>
+      )}
+    </Box>
+  );
+}
+
+/** Take some or all of a lending position out: in its breakdown. */
+function TakeOut({ d }: { d: Deposit }) {
+  const { state: s, act } = useStore();
+  const free = Math.max(0, d.value - d.leaving);
+  const step = d.asset === "USDC" ? 100 : 10_000;
+  const [text, setText] = useState(trim(Math.floor(free * step) / step));
+  const [asking, setAsking] = useState(false);
+  const amount = parseAmount(text);
+  const payBy = paidByIfAskedNow(s, d.vault);
+  if (free <= 1e-6) return null;
+  return (
+    <div className="drawer-block">
+      <AmountField id={`dr-take-${d.vault.id}`} label="Take out" value={text} onChange={setText} asset={d.asset} max={free} note={`Paid by ${day(payBy)} at the latest.`} />
+      <button type="button" className="btn btn-primary btn-block" disabled={!(amount > 0) || amount > free + 1e-6} onClick={() => setAsking(true)}>
+        Take out {amount > 0 ? money(amount, d.asset) : ""}
+      </button>
+      {asking && (
+        <Confirm
+          art="withdraw"
+          title="Take out"
+          big={money(amount, d.asset)}
+          confirm="Ask to take it out"
+          onClose={() => setAsking(false)}
+          onConfirm={() => act((st) => requestWithdraw(st, d.vault.id, YOU, Math.min(amount, free)))}
+          done={{ title: "Asked to take out", amount: money(Math.min(amount, free), d.asset), text: "Paid as loans are repaid", rows: [{ label: "Paid by", value: moment(payBy) }] }}
+        >
+          <Line label={<><Glyph name="vault" size={15} /> From</>} value={d.vault.name} />
+          <Line label={<><Glyph name="calendar-clock" size={15} /> Paid by</>} value={moment(payBy)} />
+          <p className="dialog-note">Most of it is out on loans, so it comes back as they&apos;re repaid. This can&apos;t be undone.</p>
+        </Confirm>
+      )}
     </div>
   );
 }

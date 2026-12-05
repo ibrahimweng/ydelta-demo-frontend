@@ -146,6 +146,31 @@ export interface P0Account {
   collateral: Partial<Record<MarketId, number>>;
 }
 
+/**
+ * A borrower's offer that waits to be filled, as the live program's resting
+ * bid (PlaceOrder with residual mode "rest"). Its collateral is locked while it
+ * waits. Vaults with this due date fill it, cheapest first, whenever they have
+ * money to lend at or below its rate cap. It ends at `expires`, at its due
+ * date, or when cancelled; the unfilled collateral then goes back.
+ */
+export interface Offer {
+  id: string;
+  who: string;
+  asset: AssetId;
+  market: MarketId;
+  /** Still to borrow. */
+  amount: number;
+  /** Still locked for the part not yet borrowed. */
+  collateral: number;
+  /** The most the borrower pays, as a yearly rate. */
+  rateCap: number;
+  due: number;
+  expires: number | null;
+  postedAt: number;
+  /** Borrowed through it so far. */
+  filled: number;
+}
+
 export interface Fees {
   protocolSpread: number;
   origination: number;
@@ -198,6 +223,8 @@ export interface State {
   keeperAuto: boolean;
   lastReading: number;
   events: SimEvent[];
+  /** Borrowers' offers waiting to be filled. */
+  offers?: Offer[];
   seq: number;
   /** What you have earned running keeper jobs yourself, in dollars. Only the test app sets it. */
   youKeeper?: number;

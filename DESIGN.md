@@ -176,3 +176,10 @@ These follow the protocol repository (yDelta-main) and the original UI (yDelta-U
 - Long lists of choices stay in view: Borrow's pay-back dates are one row of chips, and the Credit vaults behind the date fold to one line.
 - Dashboard is always the last tab.
 - Under reduced motion, all of this switches off.
+
+## 16. Lists, offers and test tips
+
+- **Rows or boxes.** Every list of positions or Vaults has the same switch at its right (`LayoutToggle`, `useLayout`): Dashboard borrowing, lending and activity, All Vaults and Curate. Each list remembers its own choice. A box (`Box`) shows what it is, one figure, up to four facts, and its actions; clicking it opens the same breakdown as the row.
+- **All Vaults** filters to All or Mine.
+- **Borrowing past what the Vaults hold** follows the live program's three outcomes for the rest: borrow it now on Project 0 at a variable rate (the default), post an offer (a rate cap with a − / + stepper, a live odds line, and an end), or take only what the Vaults have. Offers sit in Borrowing with Edit and Cancel.
+- **Test tips** sit bottom left, above the phone's button bar, and stay until closed. Only the newest is open; on a phone all start folded to one line. They offer the quickest next test step: speed up time (a slider that previews every screen live, and moves the test there on release), move a price, top up the wallet, jump to a due date or repay, pick a Vault or date with room, or lend into the Vault that fills your offer. Each shows once on its own, again when you open its position, and never during a walkthrough.
