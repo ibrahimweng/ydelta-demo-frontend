@@ -84,7 +84,10 @@ function Home() {
   };
 
   const count = deposits(s).length + myLoans(s).length;
-  const tabs = pro ? [...SIMPLE_TABS, ...PRO_TABS] : SIMPLE_TABS;
+  // Dashboard is always last, after the Vaults.
+  const tabs = pro
+    ? [...SIMPLE_TABS.filter((t) => t.id !== 'money'), ...PRO_TABS, ...SIMPLE_TABS.filter((t) => t.id === 'money')]
+    : SIMPLE_TABS;
 
   return (
     <TourProvider setTab={setTab}>

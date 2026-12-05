@@ -113,12 +113,146 @@ export function trim(n: number): string {
   return String(Math.floor(n * 1e6) / 1e6);
 }
 
-/** A label and its value, lined up. */
+/** A label and its value, lined up. A changed value counts to its new figure and the row glows briefly. */
 export function Line({ label, value, strong, tone }: { label: React.ReactNode; value: React.ReactNode; strong?: boolean; tone?: 'pos' | 'warn' }) {
+  const text = typeof value === 'string' ? value : null;
+  const flash = useFlash(text);
   return (
-    <div className={`line${strong ? ' line-strong' : ''}`}>
+    <div className={`line${strong ? ' line-strong' : ''}${flash ? ` line-flash-${flash % 2}` : ''}`}>
       <span>{label}</span>
-      <span className={tone ? `tone-${tone}` : undefined}>{value}</span>
+      <span className={tone ? `tone-${tone}` : undefined}>{text !== null ? <Roll text={text} /> : value}</span>
+    </div>
+  );
+}
+
+/** Counts up each time `key` changes after the first render; 0 until then. */
+export function useFlash(key: string | null) {
+  const [n, setN] = useState(0);
+  const first = useRef(key);
+  useEffect(() => {
+    if (key === first.current) return;
+    first.current = key;
+    setN((x) => x + 1);
+  }, [key]);
+  return n;
+}
+
+const NUM = /\d[\d,]*(?:\.\d+)?/g;
+const skeleton = (t: string) => t.replace(NUM, '#');
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Text whose numbers count to their new values when it changes. Only when the
+ * words around the numbers stay the same; otherwise it simply swaps.
+ */
+export function Roll({ text }: { text: string }) {
+  const [shown, setShown] = useState(text);
+  const now = useRef(text);
+  useEffect(() => {
+    const from = now.current;
+    if (from === text) return;
+    const a = from.match(NUM) ?? [];
+    const b = text.match(NUM) ?? [];
+    if (skeleton(from) !== skeleton(text) || a.length !== b.length || !b.length || reducedMotion()) {
+      now.current = text;
+      setShown(text);
+      return;
+    }
+    const parts = text.split(NUM);
+    const num = (t: string) => Number(t.replace(/,/g, ''));
+    const fmt = b.map((t, i) => ({ dec: (t.split('.')[1] ?? '').length, group: t.includes(',') || a[i].includes(',') }));
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = (at: number) => {
+      const k = Math.min(1, (at - t0) / 420);
+      const e = 1 - Math.pow(1 - k, 3);
+      let out = parts[0];
+      b.forEach((t, i) => {
+        const v = num(a[i]) + (num(t) - num(a[i])) * e;
+        out += v.toLocaleString('en-US', { minimumFractionDigits: fmt[i].dec, maximumFractionDigits: fmt[i].dec, useGrouping: fmt[i].group }) + parts[i + 1];
+      });
+      const next = k < 1 ? out : text;
+      now.current = next;
+      setShown(next);
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [text]);
+  return <>{shown}</>;
+}
+
+/** A step that rounds a slider to a tidy figure for its range. */
+const tidyStep = (max: number) => (max > 0 ? Math.pow(10, Math.floor(Math.log10(max)) - 2) : 1);
+
+/**
+ * The amount in the summary card: typed, or picked with the slider. The slider
+ * runs from 0 to `max`, the most this action can take right now.
+ */
+export function AmountSlider({
+  id,
+  label,
+  value,
+  onChange,
+  asset,
+  max,
+  note,
+  tour,
+}: {
+  id: string;
+  label: React.ReactNode;
+  value: string;
+  onChange: (v: string) => void;
+  asset: AssetId;
+  max: number;
+  note?: React.ReactNode;
+  tour?: string;
+}) {
+  const n = Number(value.replace(/,/g, '')) || 0;
+  const step = tidyStep(max);
+  const fill = max > 0 ? Math.min(100, (n / max) * 100) : 0;
+  return (
+    <div className="amt" data-tour={tour}>
+      <label htmlFor={id} className="summary-kicker">
+        {label}
+      </label>
+      <div className="amt-row">
+        <input
+          id={id}
+          className="amt-input"
+          inputMode="decimal"
+          autoComplete="off"
+          value={value}
+          onChange={(e) => onChange(e.target.value.replace(/[^0-9.,]/g, ''))}
+          placeholder="0"
+        />
+        <span className="amount-unit">
+          <Coin asset={asset} size={18} />
+          {unit(asset)}
+        </span>
+      </div>
+      <div className="amt-track">
+        <input
+          type="range"
+          className="amt-range"
+          min={0}
+          max={max > 0 ? max : 1}
+          step="any"
+          value={Math.min(n, max)}
+          disabled={max <= 0}
+          aria-label={typeof label === 'string' ? label : 'Amount'}
+          style={{ '--fill': `${fill}%` } as React.CSSProperties}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            const dec = Math.max(0, -Math.round(Math.log10(step)));
+            onChange(trim(v >= max - step / 2 ? max : Number((Math.round(v / step) * step).toFixed(dec))));
+          }}
+        />
+        <button type="button" className="max" disabled={max <= 0} onClick={() => onChange(trim(max))}>
+          Max
+        </button>
+      </div>
+      {note && <p className="field-note">{note}</p>}
     </div>
   );
 }

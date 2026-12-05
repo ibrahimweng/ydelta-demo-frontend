@@ -8132,3 +8132,298 @@ body:has(.landing) {
   font-size: 13px;
   font-weight: 500;
 }
+
+/* ── Cause and effect: the Vaults unfold under the picked length, the amount slides, figures count. ── */
+
+/* Lend: what sits under the length tiles grows open, then each row fades in from the top. */
+.reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  animation: reveal-open 420ms var(--ease) backwards;
+  transition:
+    grid-template-rows 200ms var(--ease),
+    opacity 200ms var(--ease);
+}
+
+.reveal.is-shut {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.reveal-in {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.reveal-in [style*='--i'] {
+  animation: reveal-item 360ms var(--ease) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms + 100ms);
+}
+
+@keyframes reveal-open {
+  from {
+    grid-template-rows: 0fr;
+  }
+}
+
+@keyframes reveal-item {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.where-head {
+  color: var(--text);
+  font-size: 14px;
+}
+
+/* The amount, in the summary card: typed large, or slid. */
+.amt {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.amt-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.amt-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  outline: none;
+  transition: border-color 160ms var(--ease);
+}
+
+.amt-input:focus {
+  border-bottom-color: var(--accent);
+}
+
+.amt-track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+}
+
+.amt-range {
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  margin: 0;
+  appearance: none;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) 0 var(--fill, 0%), var(--raised-2) var(--fill, 0%) 100%);
+  cursor: grab;
+}
+
+.amt-range:active {
+  cursor: grabbing;
+}
+
+.amt-range:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.amt-range::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  appearance: none;
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--accent), 0 4px 14px rgba(167, 151, 255, 0.45);
+  transition: transform 160ms var(--ease);
+}
+
+.amt-range:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.amt-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.amt .max:disabled {
+  opacity: 0.4;
+}
+
+/* A changed figure glows for a moment. Two names, so a second change restarts it. */
+.line-flash-0 {
+  animation: line-flash-a 900ms var(--ease);
+}
+
+.line-flash-1 {
+  animation: line-flash-b 900ms var(--ease);
+}
+
+@keyframes line-flash-a {
+  from {
+    background: linear-gradient(90deg, transparent, rgba(167, 151, 255, 0.12), transparent);
+  }
+}
+
+@keyframes line-flash-b {
+  from {
+    background: linear-gradient(90deg, transparent, rgba(167, 151, 255, 0.12), transparent);
+  }
+}
+
+.line > span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Borrow: pay-back dates as one row of chips. */
+.dstrip {
+  display: flex;
+  gap: 8px;
+  margin: 0 -4px;
+  padding: 4px 4px 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-strong) transparent;
+}
+
+.dchip {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: 6px;
+  width: 96px;
+  padding: 12px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--bg-control);
+  scroll-snap-align: start;
+  transition:
+    border-color 160ms var(--ease),
+    background 160ms var(--ease),
+    transform 160ms var(--ease);
+}
+
+.dchip:hover {
+  background: var(--bg-selected);
+}
+
+.dchip[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.dchip:active {
+  transform: scale(0.97);
+}
+
+.dchip-rate {
+  color: var(--pos);
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.dchip-in {
+  display: flex;
+  align-items: center;
+  height: 18px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* Borrow: the Vaults behind the picked date, folded to one line. */
+.vfold {
+  border-radius: 10px;
+  background: var(--bg-control);
+}
+
+.vfold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+}
+
+.vfold-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vfold-head .glyph {
+  transition: transform 240ms var(--ease);
+}
+
+.vfold-head[aria-expanded='true'] .glyph {
+  transform: rotate(180deg);
+}
+
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 320ms var(--ease);
+}
+
+.fold.is-open {
+  grid-template-rows: 1fr;
+}
+
+.fold-in {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.vfold .vsplit {
+  background: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .reveal-in [style*='--i'],
+  .line-flash-0,
+  .line-flash-1 {
+    animation: none;
+  }
+
+  .reveal,
+  .fold {
+    transition: none;
+  }
+}
+
+.vfold-head > span:first-child {
+  flex: none;
+  white-space: nowrap;
+}
+
+.vfold-head > span:last-child {
+  font-size: 13px;
+  text-align: right;
+}

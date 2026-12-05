@@ -7,7 +7,7 @@ import { ANY_RATE, COLLATERALS, LOAN_ASSETS, YOU, bestMaxLtv, borrowOptions, def
 import { day, inDays, money, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Glyph } from './glyph';
-import { AmountField, Coin, Confirm, Hint, Line, trim, unit, type Done } from './ui';
+import { AmountField, AmountSlider, Coin, Confirm, Hint, Line, trim, unit, type Done } from './ui';
 
 /** What a new loan starts at: half of what you put up, well inside every Vault's limit. */
 const START_LTV = 0.5;
@@ -32,16 +32,22 @@ function NewLoan({ onDone }: { onDone: () => void }) {
   const [due, setDue] = useState<number | null>(null);
   const [asking, setAsking] = useState(false);
   const [doneInfo, setDoneInfo] = useState<Done>({ title: 'Borrowed' });
+  const [showVaults, setShowVaults] = useState(false);
 
   const amount = parseAmount(amountText);
   const price = (a: MarketId) => s.prices[a];
   const collaterals = COLLATERALS.filter((c) => c !== asset);
 
   // What you put up follows the amount, at half its value, until you change it yourself.
+  // Past what your wallet holds at half, it puts up all of it, as long as that is within the most a Vault lends.
   useEffect(() => {
     if (collEdited) return;
-    const need = (amount * price(asset)) / price(market) / START_LTV;
-    setCollText(need > 0 ? trim(Math.ceil(need * 1000) / 1000) : '');
+    const value = (amount * price(asset)) / price(market);
+    const half = Math.ceil((value / START_LTV) * 1000) / 1000;
+    const top = bestMaxLtv(s, asset, market);
+    const wallet = walletOf(s, market);
+    const need = half <= wallet || top <= 0 || value / top > wallet ? half : wallet;
+    setCollText(need > 0 ? trim(need) : '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [amount, asset, market, collEdited]);
 
@@ -54,6 +60,9 @@ function NewLoan({ onDone }: { onDone: () => void }) {
   const ltv = collValue > 0 ? (amount * price(asset)) / collValue : 0;
   const maxLtv = bestMaxLtv(s, asset, market);
   const minLoan = s.fees.minLoan / price(asset);
+  // The slider's end: the most a Vault lends against what you put up (or could, from your wallet).
+  const backing = collEdited ? collateral : haveColl;
+  const maxBorrow = maxLtv > 0 ? Math.floor(((backing * price(market) * maxLtv) / price(asset)) * 100) / 100 : 0;
 
   const problem =
     amount <= 0
@@ -98,9 +107,6 @@ function NewLoan({ onDone }: { onDone: () => void }) {
                 <span className="tile-name">{unit(a)}</span>
               </button>
             ))}
-          </div>
-          <div data-tour="borrow-amount">
-            <AmountField id="borrow-amount" label="Amount to borrow" value={amountText} onChange={setAmountText} asset={asset} />
           </div>
         </div>
 
@@ -155,49 +161,62 @@ function NewLoan({ onDone }: { onDone: () => void }) {
             <Hint tip="borrow-date" />
           </p>
           {options.length ? (
-            <div className="offers" role="radiogroup" aria-label="Due date" data-tour="borrow-dates">
+            <div className="dstrip" role="radiogroup" aria-label="Due date" data-tour="borrow-dates">
               {options.map((o) => (
-                <button key={o.due} type="button" role="radio" aria-checked={o === option} className="offer" onClick={() => setDue(o.due)}>
-                  <span className="offer-date">
-                    <span className="cal">
-                      <span>{new Date(o.due).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase()}</span>
-                      <strong>{new Date(o.due).getUTCDate()}</strong>
-                    </span>
-                    <span>
-                      {weekday(o.due)}
-                      <span className="muted small">{inDays(o.due, s.now)}</span>
-                    </span>
+                <button key={o.due} type="button" role="radio" aria-checked={o === option} className="dchip" onClick={() => setDue(o.due)}>
+                  <span className="cal">
+                    <span>{new Date(o.due).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase()}</span>
+                    <strong>{new Date(o.due).getUTCDate()}</strong>
                   </span>
-                  <span className="offer-rate">
-                    {pct(o.rate)}
-                    {o.rate === lowest && <span className="badge">Lowest rate</span>}
-                  </span>
-                  <span className="offer-cost">costs {money(o.interest + o.plan.fee, asset)}</span>
+                  <span className="dchip-rate">{pct(o.rate)}</span>
+                  <span className="dchip-in">{o.rate === lowest ? <span className="badge">Lowest</span> : inDays(o.due, s.now)}</span>
                 </button>
               ))}
             </div>
           ) : (
             <p className="empty-line">{problem ?? 'No dates available.'}</p>
           )}
+          {option && (
+            <div className="vfold">
+              <button type="button" className="vfold-head" aria-expanded={showVaults} onClick={() => setShowVaults((x) => !x)}>
+                <span>
+                  Credit vaults <Hint tip="borrow-vaults" />
+                </span>
+                <span className="muted">
+                  {option.plan.fills.length > 1 ? `${option.plan.fills.length} Vaults lend it` : 'One Vault lends all of it'}
+                  <Glyph name="chevron-down" size={16} />
+                </span>
+              </button>
+              <div className={`fold${showVaults ? ' is-open' : ''}`}>
+                <div className="fold-in">
+                  <VaultSplit asset={asset} market={market} due={option.due} plan={option.plan} amount={amount} />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
-
-        {option && (
-          <div className="step">
-            <p className="step-label">
-              <span className="step-n">4</span>Credit vaults
-              <Hint tip="borrow-vaults" />
-            </p>
-            <VaultSplit asset={asset} market={market} due={option.due} plan={option.plan} amount={amount} />
-          </div>
-        )}
       </div>
 
       <aside className="summary" aria-label="What it costs" data-tour="borrow-summary">
-        <p className="summary-kicker">You get</p>
-        <p className="summary-big">{option ? money(option.receive, asset) : money(0, asset)}</p>
+        <AmountSlider
+          id="borrow-amount"
+          tour="borrow-amount"
+          label={
+            <>
+              You borrow <Hint tip="borrow-amount" />
+            </>
+          }
+          value={amountText}
+          onChange={setAmountText}
+          asset={asset}
+          max={maxBorrow}
+          note={maxBorrow > 0 ? `Up to ${money(maxBorrow, asset)} against ${collEdited ? 'what you put up' : `your ${unit(market)}`}.` : `You have no ${unit(market)} to put up.`}
+        />
         {option && (
           <>
+            <Line label="You get" value={money(option.receive, asset)} strong />
             <Line label={<>Fixed rate <Hint tip="b-rate" /></>} value={`${pct(option.rate)} a year`} tone="pos" />
+            <Line label="Interest" value={money(option.interest, asset)} />
             <Line label={<>Opening fee <Hint tip="b-fee" /></>} value={money(option.plan.fee, asset)} />
             <Line label={<>You repay by {weekday(option.due)} <Hint tip="b-repay" /></>} value={money(option.repay, asset)} strong />
             <Line label={<>Locked until then <Hint tip="b-locked" /></>} value={money(collateral, market)} />

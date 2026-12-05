@@ -24,6 +24,7 @@ export const HINTS: Record<string, { text: string; doc: DocSection }> = {
 
   // Borrow
   'borrow-coin': { doc: 'borrowing', text: 'Pick the coin you want to borrow. You repay in the same coin, with interest at a fixed rate.' },
+  'borrow-amount': { doc: 'borrowing', text: 'How much to borrow. The slider goes up to the most the Vaults lend against what you put up, set by their max LTV.' },
   'borrow-collateral': { doc: 'borrowing', text: 'Pick the coin you will put up (collateral) to back the loan. It keeps earning interest while it is held, and you get it back when you repay.' },
   'borrow-date': { doc: 'borrowing', text: 'Each date is the round end (maturity) of a Vault, and the whole loan is due then. The rate shown next to it is fixed until that date.' },
   'borrow-vaults': { doc: 'borrowing', text: 'The Vaults that lend to you for this date. The cheapest is used first, and each Vault\'s rate rises as you take more, so the amount is split to keep your rate low.' },

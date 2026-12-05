@@ -167,3 +167,12 @@ These follow the protocol repository (yDelta-main) and the original UI (yDelta-U
 - A tip is one or two plain sentences: what it is, and why or what to do next. Where the app's word differs from the docs, the tip names the docs term once in brackets, e.g. "round end (maturity)".
 - The text lives in `lib/hints.ts`, keyed by name, written from the product docs. "Read more" opens the matching docs section; set `DOCS_URL` and the section paths in `lib/docs.ts` to turn it on.
 - **Curate** shows your Vaults as boxes or rows (the switch is remembered). A Vault's money, fee, lenders and rules open in a drawer, as positions do on the Dashboard.
+
+## 15. Show cause and effect
+
+- The amount for Lend and Borrow sits at the top of the summary card: typed large, or picked with a slider that runs from 0 to the most this action can take right now (`AmountSlider`).
+- Choosing a length on Lend folds the Vaults shut and opens them again under the tiles, each row fading in from the top (`.reveal`).
+- A changed figure in a summary row counts to its new value and the row glows briefly (`Line`, `Roll`). Let this carry the explanation; don't add words for it.
+- Long lists of choices stay in view: Borrow's pay-back dates are one row of chips, and the Credit vaults behind the date fold to one line.
+- Dashboard is always the last tab.
+- Under reduced motion, all of this switches off.

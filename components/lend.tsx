@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssetId } from '@/lib/sim/types.ts';
 import { deposit } from '@/lib/sim/engine.ts';
 import { LOAN_ASSETS, YOU, earnedBy, lendChoices, paidByIfAskedNow, walletOf } from '@/lib/views';
@@ -8,7 +8,7 @@ import { day, dollarsShort, inDays, money, parseAmount, pct, weekday } from '@/l
 import { useStore } from './store';
 import { Glyph } from './glyph';
 import { VaultDetails } from './vault-details';
-import { AmountField, Coin, Confirm, Hint, Line, trim, unit, type Done } from './ui';
+import { AmountSlider, Coin, Confirm, Hint, Line, trim, unit, type Done } from './ui';
 
 const START_AMOUNT: Record<AssetId, number> = { USDC: 1000, SOL: 10, BTC: 0.01, JITOSOL: 5 };
 
@@ -27,7 +27,20 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
   const [amountText, setAmountText] = useState(trim(Math.min(START_AMOUNT[intent?.asset ?? 'USDC'], walletOf(s, intent?.asset ?? 'USDC'))));
   const [asking, setAsking] = useState(false);
   const [doneInfo, setDoneInfo] = useState<Done>({ title: 'Lent' });
-  const [showWhere, setShowWhere] = useState(false);
+  // A new length folds the Vaults shut, then opens them again with the new ones.
+  const [pending, setPending] = useState<number | null>(null);
+  const fold = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(fold.current), []);
+  const pickTerm = (days: number) => {
+    if (days === termDays && pending === null) return;
+    setPending(days);
+    clearTimeout(fold.current);
+    fold.current = setTimeout(() => {
+      setTermDays(days);
+      setVaultId(null);
+      setPending(null);
+    }, 200);
+  };
 
   const terms = useMemo(() => lendChoices(s, asset), [s, asset]);
   const term = terms.find((t) => t.termDays === termDays) ?? terms[0];
@@ -93,12 +106,9 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
                   key={t.termDays}
                   type="button"
                   className="term"
-                  aria-pressed={t.termDays === term?.termDays}
+                  aria-pressed={t.termDays === (pending ?? term?.termDays)}
                   disabled={!best.open}
-                  onClick={() => {
-                    setTermDays(t.termDays);
-                    setVaultId(null);
-                  }}
+                  onClick={() => pickTerm(t.termDays)}
                 >
                   <span className="term-days">{t.termDays} days</span>
                   <span className="term-rate">{pct(best.apr)}</span>
@@ -108,57 +118,59 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
               );
             })}
           </div>
-          {term && term.options.length > 1 && (
-            <div className="where">
-              <button type="button" className="link" aria-expanded={showWhere} onClick={() => setShowWhere((x) => !x)}>
-                {term.options.length} Vaults for {term.termDays} days · picked: <strong>{choice?.venue}</strong> {showWhere ? '▴' : '▾'}
-              </button>
-              {showWhere && (
-                <div className="where-list">
-                  <p className="muted small">
-                    Each is its own Credit Vault, named for where its waiting money earns.
-                  </p>
-                  {term.options.map((o) => (
-                    <button
-                      key={o.vault.id}
-                      type="button"
-                      className="where-row"
-                      aria-pressed={o.vault.id === choice?.vault.id}
-                      disabled={!o.open}
-                      onClick={() => setVaultId(o.vault.id)}
-                    >
-                      <span>{o.venue}</span>
-                      <span className="muted">{o.open ? `${dollarsShort(o.deposited * s.prices[asset])} in it · ends ${day(o.ends)}` : 'Full'}</span>
-                      <span className="tone-pos">{pct(o.apr)}</span>
-                    </button>
-                  ))}
+          {term && choice && (
+            <div className={`reveal${pending !== null ? ' is-shut' : ''}`} key={`${asset}-${term.termDays}`}>
+              <div className="reveal-in">
+                {term.options.length > 1 && (
+                  <div className="where">
+                    <p className="where-head" style={{ '--i': 0 } as React.CSSProperties}>
+                      {term.options.length} Vaults for {term.termDays} days
+                      <span className="muted"> · each is its own Credit Vault, named for where its waiting money earns</span>
+                    </p>
+                    <div className="where-list">
+                      {term.options.map((o, i) => (
+                        <button
+                          key={o.vault.id}
+                          type="button"
+                          className="where-row"
+                          style={{ '--i': i + 1 } as React.CSSProperties}
+                          aria-pressed={o.vault.id === choice.vault.id}
+                          disabled={!o.open}
+                          onClick={() => setVaultId(o.vault.id)}
+                        >
+                          <span>{o.venue}</span>
+                          <span className="muted">{o.open ? `${dollarsShort(o.deposited * s.prices[asset])} in it · ends ${day(o.ends)}` : 'Full'}</span>
+                          <span className="tone-pos">{pct(o.apr)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div style={{ '--i': term.options.length + 1 } as React.CSSProperties}>
+                  <VaultDetails vault={choice.vault} />
                 </div>
-              )}
+              </div>
             </div>
           )}
-          {choice && <VaultDetails vault={choice.vault} />}
-        </div>
-
-        <div className="step" data-tour="lend-amount">
-          <p className="step-label">
-            <span className="step-n">3</span>How much? <Hint tip="lend-amount" />
-          </p>
-          <AmountField
-            id="lend-amount"
-            label="Amount to lend"
-            value={amountText}
-            onChange={setAmountText}
-            asset={asset}
-            max={have}
-            note={`Your wallet has ${money(have, asset)}.`}
-          />
         </div>
       </div>
 
       <aside className="summary" aria-label="What you get" data-tour="lend-summary">
-        <p className="summary-kicker">You lend</p>
-        <p className="summary-big">{money(amount, asset)}</p>
-        {choice && amount <= 0 && <p className="muted small">Pick how much to see what it earns, and when you can have it back.</p>}
+        <AmountSlider
+          id="lend-amount"
+          tour="lend-amount"
+          label={
+            <>
+              You lend <Hint tip="lend-amount" />
+            </>
+          }
+          value={amountText}
+          onChange={setAmountText}
+          asset={asset}
+          max={Math.min(have, choice?.open ? choice.room : have)}
+          note={`Your wallet has ${money(have, asset)}.`}
+        />
+        {choice && amount <= 0 && <p className="muted small">Slide or type an amount to see what it earns.</p>}
         {choice && amount > 0 && (
           <>
             <Line
