@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Brand } from '@/components/brand';
 import { Glyph } from '@/components/glyph';
+import type { GlyphName } from '@/lib/glyphs';
 import { CtaArt } from '@/components/art';
 import { FootMark } from '@/components/foot-mark';
 import { HeroScene } from '@/components/hero-scene';
@@ -21,6 +22,7 @@ export default function Landing() {
           <a href="#why">Why yDelta</a>
           <a href="#pro">Pro</a>
           <a href="#know">What to know</a>
+          <a href="#protocols">For protocols</a>
         </nav>
         <Link href="/app" className="btn btn-primary btn-sm l-cta">
           Try the app
@@ -29,8 +31,10 @@ export default function Landing() {
 
       <section className="hero">
         <div className="hero-words">
-          <h1>Borrow and lend at a fixed rate.</h1>
-          <p className="hero-sub">You know the rate and the due date before you start. Neither changes.</p>
+          <h1>
+            Fixed rates for <span className="nowrap">on-chain</span> lending.
+          </h1>
+          <p className="hero-sub">yDelta puts fixed-rate Vaults on top of a lending market. You know the rate and the due date before you start.</p>
           <div className="hero-actions">
             <Link href="/app" className="btn btn-primary btn-lg">
               Try the test app
@@ -93,14 +97,41 @@ export default function Landing() {
       </section>
 
       <section className="know" id="know" aria-labelledby="know-title">
-        <Tag>Before you start</Tag>
+        <Tag>The rules</Tag>
         <div className="section-head">
           <h2 id="know-title" className="section-title">
             What to know
           </h2>
-          <p className="muted section-sub">Two rules worth knowing before you start.</p>
+          <p className="muted section-sub">Two rules worth knowing.</p>
         </div>
         <KnowCards />
+      </section>
+
+      <section className="protocols" id="protocols" aria-labelledby="protocols-title">
+        <Tag>For protocols</Tag>
+        <div className="section-head">
+          <h2 id="protocols-title" className="section-title">
+            Add fixed rates to your lending market.
+          </h2>
+          <p className="muted section-sub">Any lending protocol with a variable rate can use the same design. Here&apos;s what it uses today.</p>
+        </div>
+        <div className="ppoints">
+          {POINTS.map((pt) => (
+            <article key={pt.title} className="ppoint">
+              <Glyph name={pt.icon} size={20} className="ppoint-icon" />
+              <h3>{pt.title}</h3>
+              <p>{pt.text}</p>
+            </article>
+          ))}
+        </div>
+        <dl className="pfacts">
+          {FACTS.map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <section className="cta">
@@ -117,7 +148,11 @@ export default function Landing() {
         <div className="foot-top">
           <div className="foot-brand">
             <Brand />
-            <p className="muted">Borrow and lend at a fixed rate. Built on Project 0.</p>
+            <p className="muted">
+              Fixed rates for on-chain lending.
+              <br />
+              Built on Project 0.
+            </p>
           </div>
           <nav className="foot-cols" aria-label="Footer">
             <FootCol
@@ -127,6 +162,7 @@ export default function Landing() {
                 ['Why yDelta', '#why'],
                 ['Pro', '#pro'],
                 ['What to know', '#know'],
+                ['For protocols', '#protocols'],
               ]}
             />
             <FootCol
@@ -163,6 +199,37 @@ export default function Landing() {
     </div>
   );
 }
+
+/** For protocols: what a lending market gets by adding yDelta. */
+const POINTS: { icon: GlyphName; title: string; text: string }[] = [
+  {
+    icon: 'percent',
+    title: 'Your rate becomes the base',
+    text: 'Fixed rates are priced off the rate you already have, so they move with it. No second market to run.',
+  },
+  {
+    icon: 'landmark',
+    title: 'Liquidity stays in your pools',
+    text: 'Lenders who want a set return don’t have to leave, and their deposits keep earning where they are.',
+  },
+  {
+    icon: 'lock',
+    title: 'Keep your borrowers',
+    text: 'A loan on a moving rate can be fixed without taking it elsewhere.',
+  },
+  {
+    icon: 'users',
+    title: 'Curators bring new lenders',
+    text: 'Anyone can start a Vault and bring their own lenders. New deposits arrive without extra work for your team.',
+  },
+];
+
+/** The facts under the points. */
+const FACTS: [string, string][] = [
+  ['Built on', 'Project 0'],
+  ['Waiting money also earns in', 'Kamino, JupLend'],
+  ['Network', 'Solana'],
+];
 
 /** A section's tag. On wide screens it sits outside the left guide line. */
 function Tag({ children }: { children: React.ReactNode }) {

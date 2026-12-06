@@ -7,6 +7,7 @@ const SECTIONS = [
   { id: 'why', label: 'Why' },
   { id: 'pro', label: 'Pro' },
   { id: 'know', label: 'Know' },
+  { id: 'protocols', label: 'Build' },
 ];
 
 const TOP = 40;

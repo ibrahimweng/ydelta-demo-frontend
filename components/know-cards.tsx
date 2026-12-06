@@ -9,7 +9,7 @@ const CARDS = [
   {
     kind: 'lend' as const,
     title: 'If you lend',
-    text: 'Your money is out on loans until they’re repaid. Ask for it back any time, and you’ll see the latest date you’ll get it.',
+    text: 'Your money is out on loans until they’re repaid. When you ask for it back, you’ll see the latest date you’ll get it.',
   },
 ];
 

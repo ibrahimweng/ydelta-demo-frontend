@@ -5,8 +5,8 @@ import { Glyph } from './glyph';
 
 const STEPS = [
   { title: 'The price is set for you', text: 'Each Vault quotes a rate. Take it straight away. No offers to post, no waiting for a match.' },
-  { title: 'Waiting money still earns', text: 'Money not lent yet, and what borrowers put up, keep earning in Project 0 the whole time.' },
-  { title: 'Switch to fixed in one step', text: 'Owe Project 0 at a rate that moves? Lock it at a fixed rate without paying the loan off first.' },
+  { title: 'Waiting money still earns', text: 'Money not lent yet, and what borrowers put up, keep earning in the lending market underneath the whole time.' },
+  { title: 'Switch to fixed in one step', text: 'Have a loan at a rate that moves? Lock it at a fixed rate without paying it off first.' },
 ];
 
 /**
@@ -179,7 +179,7 @@ function SceneWaiting() {
         </span>
         <p className="demo-label">Waiting money</p>
         <p className="demo-big">
-          $38,000 <span>earning in Project 0</span>
+          $38,000 <span>earning while it waits</span>
         </p>
         <svg className="demo-spark" viewBox="0 0 200 48" aria-hidden>
           <path d="M2 40 C 30 38, 44 30, 70 30 S 110 22, 130 18 S 170 10, 198 6" fill="none" stroke="currentColor" strokeWidth="1.6" />
@@ -196,7 +196,7 @@ function SceneFix() {
         <p className="demo-h">Dashboard</p>
         <div className="demo-card">
           <div className="demo-line">
-            <span>Project 0 loan</span>
+            <span>Variable-rate loan</span>
             <strong>$2,500</strong>
           </div>
           <div className="demo-line">

@@ -3418,6 +3418,7 @@ body:has(.landing) {
 .how,
 .pro,
 .know,
+.protocols,
 .cta {
   position: relative;
   isolation: isolate;
@@ -3429,7 +3430,8 @@ body:has(.landing) {
 }
 
 .how::before,
-.pro::before {
+.pro::before,
+.protocols::before {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -3710,6 +3712,7 @@ body:has(.landing) {
   .how,
   .pro,
   .know,
+  .protocols,
   .cta {
     min-height: 0;
     padding: 96px 0;
@@ -4334,6 +4337,10 @@ body:has(.landing) {
   --tag-top: 128px;
 }
 
+.protocols {
+  --tag-top: 128px;
+}
+
 /* The demo's browser: a plain line frame with three coloured dots. */
 .demo-chrome {
   display: flex;
@@ -4657,8 +4664,106 @@ body:has(.landing) {
 .landing .how-grid,
 .landing .demo,
 .landing .roles,
-.landing .kcards {
+.landing .kcards,
+.landing .ppoints {
   margin-top: var(--l-gap-body);
+}
+
+/* For protocols: what a lending market gets, as four points in one frame,
+   then the facts in a row. */
+.ppoints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+
+.ppoint {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 32px;
+}
+
+.ppoint:nth-child(even) {
+  border-left: 1px solid var(--line);
+}
+
+.ppoint:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+
+.ppoint-icon {
+  margin-bottom: 16px;
+  color: var(--accent);
+}
+
+.landing .ppoint h3 {
+  color: var(--text);
+  font-size: var(--l-h3);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.ppoint p {
+  max-width: 44ch;
+  color: var(--text-2);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.pfacts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 32px 0 0;
+  padding: 0 32px;
+}
+
+.pfacts dt {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.pfacts dd {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .ppoints {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ppoint {
+    padding: 24px;
+  }
+
+  .ppoint:nth-child(even) {
+    border-left: 0;
+  }
+
+  .ppoint:nth-child(n + 2) {
+    border-top: 1px solid var(--line);
+  }
+
+  .pfacts {
+    gap: 20px 16px;
+    padding: 0 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .pfacts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
 }
 
 .landing .flow h3,

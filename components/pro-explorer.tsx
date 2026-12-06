@@ -20,9 +20,9 @@ const ROLES: Role[] = [
     id: 'vaults',
     name: 'Vaults',
     line: 'Where every rate comes from.',
-    what: 'A Vault holds lenders’ money for one coin and one length of time, and quotes a rate anyone can take straight away. Money not lent yet keeps earning in Project 0.',
+    what: 'A Vault holds lenders’ money for one coin and one length of time. Its rate rises as more of it is lent out.',
     facts: [
-      ['Rate', 'Project 0 + a margin'],
+      ['Rate', 'Base rate + margin'],
       ['Every loan due', 'At the round’s end'],
     ],
     href: '/app?tab=vaults',

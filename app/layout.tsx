@@ -3,8 +3,8 @@ import '@fontsource-variable/inter';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'yDelta · Borrow and lend at a fixed rate',
-  description: 'Fixed-rate loans on Solana. You know the rate and the due date before you start.',
+  title: 'yDelta · Fixed rates for on-chain lending',
+  description: 'yDelta adds fixed-rate Vaults on top of a lending market. Built on Project 0, on Solana.',
 };
 
 export const viewport: Viewport = {
