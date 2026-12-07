@@ -20,29 +20,32 @@ export default function Landing() {
         <nav className="l-nav" aria-label="Site">
           <a href="#how">How it works</a>
           <a href="#why">Why yDelta</a>
-          <a href="#pro">Pro</a>
+          <a href="#pro">Lending Vaults</a>
           <a href="#know">What to know</a>
           <a href="#protocols">For protocols</a>
         </nav>
         <Link href="/app" className="btn btn-primary btn-sm l-cta">
-          Try the app
+          Explore the demo
         </Link>
       </header>
 
       <section className="hero">
         <div className="hero-words">
           <h1>
-            Fixed rates for <span className="nowrap">on-chain</span> lending.
+            <span className="hero-line">Borrow at a fixed rate.</span> <span className="hero-line">Lend on your own terms.</span>
           </h1>
-          <p className="hero-sub">yDelta puts fixed-rate Vaults on top of a lending market. You know the rate and the due date before you start.</p>
+          <p className="hero-sub">
+            Borrow against supported assets at a rate fixed for the loan term, or choose a lending Vault that fits your strategy. Unused capital can keep earning between loans.
+          </p>
           <div className="hero-actions">
             <Link href="/app" className="btn btn-primary btn-lg">
-              Try the test app
+              Explore the demo
             </Link>
             <a href="#how" className="btn btn-ghost btn-lg">
               How it works
             </a>
           </div>
+          <p className="hero-note">Sample balances and rates · No real funds.</p>
         </div>
         <HeroScene />
       </section>
@@ -53,14 +56,19 @@ export default function Landing() {
           <h2 id="how-title" className="section-title">
             How it works
           </h2>
-          <p className="muted section-sub">Two things most people come for. Both are in Simple mode.</p>
+          <p className="muted section-sub">Choose how to use your capital.</p>
         </div>
         <div className="howcs">
           <HowCard
             pic="/landing/paint-lend.jpg"
             title="Lend"
             label="How lending works"
-            steps={['Pick a coin and how long: 7, 30 or 60 days', 'See your fixed rate, then lend', 'Take it back any time, by a date you see up front']}
+            steps={[
+              'Choose an asset and a Vault. Review its maturity date and remaining days.',
+              'Review the estimated return, then lend.',
+              'Request a withdrawal at any time. Requests queue until funds are available.',
+            ]}
+            note="Returns vary. Deposits stay invested across terms until you exit."
             href="/app?tab=lend"
             cta="Try lending"
           />
@@ -69,7 +77,7 @@ export default function Landing() {
             pic="/landing/paint-borrow.jpg"
             title="Borrow"
             label="How borrowing works"
-            steps={['Put up a coin you own, like SOL or BTC', 'Pick how much, and the date you’ll repay', 'Repay early or on time, and get it back']}
+            steps={['Use an asset you own as collateral, like SOL or BTC.', 'Pick how much, and the date you’ll repay.', 'Repay early for a fee, or on time, and get your collateral back.']}
             href="/app?tab=borrow"
             cta="Try borrowing"
           />
@@ -79,17 +87,17 @@ export default function Landing() {
       <section className="why" id="why" aria-labelledby="why-title">
         <Tag>Why yDelta</Tag>
         <h2 id="why-title" className="section-title">
-          Most fixed-rate lending makes you post an offer and wait.
-          <span className="muted"> yDelta gives you a price now.</span>
+          Clear loan terms.
+          <span className="muted"> More ways to put capital to work.</span>
         </h2>
         <WhyDemo />
       </section>
 
       <section className="pro" id="pro" aria-labelledby="pro-title">
-        <Tag>Pro</Tag>
+        <Tag>Lending Vaults</Tag>
         <div className="section-head">
           <h2 id="pro-title" className="section-title">
-            Run the market, not just use it.
+            Pick a lending strategy. Or manage your own.
           </h2>
           <p className="muted section-sub">Switch to Pro in the app to create Vaults, lend to others, and keep things running.</p>
         </div>
@@ -100,9 +108,9 @@ export default function Landing() {
         <Tag>The rules</Tag>
         <div className="section-head">
           <h2 id="know-title" className="section-title">
-            What to know
+            Before you lend or borrow.
           </h2>
-          <p className="muted section-sub">Two rules worth knowing.</p>
+          <p className="muted section-sub">The fees and risks that come with each.</p>
         </div>
         <KnowCards />
       </section>
@@ -113,7 +121,7 @@ export default function Landing() {
           <h2 id="protocols-title" className="section-title">
             Add fixed rates to your lending market.
           </h2>
-          <p className="muted section-sub">Any lending protocol with a variable rate can use the same design. Here&apos;s what it uses today.</p>
+          <p className="muted section-sub">Project 0 is the current integration. Here&apos;s what&apos;s live today.</p>
         </div>
         <div className="ppoints">
           {POINTS.map((pt) => (
@@ -125,10 +133,17 @@ export default function Landing() {
           ))}
         </div>
         <dl className="pfacts">
-          {FACTS.map(([k, v]) => (
+          {FACTS.map(([k, items]) => (
             <div key={k}>
               <dt>{k}</dt>
-              <dd>{v}</dd>
+              <dd>
+                {items.map((x) => (
+                  <span key={x.name} className="pfacts-item">
+                    {x.name}
+                    {x.live && <span className="pfacts-live">Live</span>}
+                  </span>
+                ))}
+              </dd>
             </div>
           ))}
         </dl>
@@ -136,10 +151,10 @@ export default function Landing() {
 
       <section className="cta">
         <SpaceBg anchor=".cta-art" />
-        <h2>See it work in two minutes.</h2>
-        <p className="muted">A test wallet with $10,000 and some SOL, BTC and JitoSOL. Lend, borrow, then skip ahead to the due date.</p>
+        <h2>Explore a loan from deposit to repayment.</h2>
+        <p className="muted">A sample wallet holds $10,000 and some SOL, BTC and JitoSOL. Lend, borrow, then move the demo clock to maturity.</p>
         <Link href="/app" className="btn btn-primary btn-lg">
-          Try the app
+          Explore the demo
         </Link>
         <CtaArt />
       </section>
@@ -149,7 +164,7 @@ export default function Landing() {
           <div className="foot-brand">
             <Brand />
             <p className="muted">
-              Fixed rates for on-chain lending.
+              Fixed-rate credit on Solana.
               <br />
               Built on Project 0.
             </p>
@@ -160,7 +175,7 @@ export default function Landing() {
               links={[
                 ['How it works', '#how'],
                 ['Why yDelta', '#why'],
-                ['Pro', '#pro'],
+                ['Lending Vaults', '#pro'],
                 ['What to know', '#know'],
                 ['For protocols', '#protocols'],
               ]}
@@ -179,10 +194,7 @@ export default function Landing() {
               title="Elsewhere"
               links={[
                 ['Project 0', 'https://www.0.xyz'],
-                // Placeholders: swap in the real addresses.
-                ['Docs', '#'],
-                ['GitHub', '#'],
-                ['X', '#'],
+                ['GitHub', 'https://github.com/ibrahimweng/ydelta-demo-frontend'],
               ]}
             />
           </nav>
@@ -205,30 +217,36 @@ const POINTS: { icon: GlyphName; title: string; text: string }[] = [
   {
     icon: 'percent',
     title: 'Your rate becomes the base',
-    text: 'Fixed rates are priced off the rate you already have, so they move with it. No second market to run.',
+    text: 'New quotes follow your rate as the reference rate. Rates on existing loans stay fixed.',
   },
   {
     icon: 'landmark',
     title: 'Liquidity stays in your pools',
-    text: 'Lenders who want a set return don’t have to leave, and their deposits keep earning where they are.',
+    text: 'Deposits sit in your market and can earn until they’re lent.',
   },
   {
     icon: 'lock',
     title: 'Keep your borrowers',
-    text: 'A loan on a moving rate can be fixed without taking it elsewhere.',
+    text: 'Borrowers can fix a variable-rate loan and stay with you.',
   },
   {
     icon: 'users',
     title: 'Curators bring new lenders',
-    text: 'Anyone can start a Vault and bring their own lenders. New deposits arrive without extra work for your team.',
+    text: 'Anyone can start a Vault and bring their own lenders.',
   },
 ];
 
-/** The facts under the points. */
-const FACTS: [string, string][] = [
-  ['Built on', 'Project 0'],
-  ['Waiting money also earns in', 'Kamino, JupLend'],
-  ['Network', 'Solana'],
+/** The facts under the points: each integration and whether it is live. */
+const FACTS: [string, { name: string; live?: boolean }[]][] = [
+  ['Built on', [{ name: 'Project 0', live: true }]],
+  [
+    'Unused capital also earns in',
+    [
+      { name: 'Kamino', live: true },
+      { name: 'JupLend', live: true },
+    ],
+  ],
+  ['Network', [{ name: 'Solana' }]],
 ];
 
 /** A section's tag. On wide screens it sits outside the left guide line. */
@@ -243,10 +261,10 @@ function Tag({ children }: { children: React.ReactNode }) {
 
 /**
  * One way to use yDelta, as a wide card: a painted panel with its title on
- * one side, the steps and a text link on the other.
+ * one side, the steps, an optional note and a text link on the other.
  * The second card is mirrored.
  */
-function HowCard(props: { pic: string; title: string; label: string; steps: string[]; href: string; cta: string; flip?: boolean }) {
+function HowCard(props: { pic: string; title: string; label: string; steps: string[]; note?: string; href: string; cta: string; flip?: boolean }) {
   return (
     <article className={`howc${props.flip ? ' howc-flip' : ''}`}>
       <PaintPanel src={props.pic} className="howc-pic">
@@ -259,6 +277,7 @@ function HowCard(props: { pic: string; title: string; label: string; steps: stri
               <li key={t}>{t}</li>
             ))}
           </ul>
+          {props.note && <p className="howc-note">{props.note}</p>}
           <Link href={props.href} className="howc-cta">
             {props.cta} <Glyph name="arrow-right" size={14} />
           </Link>

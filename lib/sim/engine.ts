@@ -14,7 +14,7 @@ import type {
   Vault,
   VaultSettings,
 } from './types.ts';
-import { DAY, HOUR, avgSpread, interest, shareAtSpread, spreadAt } from './rates.ts';
+import { DAY, HOUR, YEAR, avgSpread, interest, shareAtSpread, spreadAt } from './rates.ts';
 
 /** Half a cent, in dollars. */
 const EPS = 0.005;
@@ -79,6 +79,25 @@ export function accrued(l: Loan, now: number) {
 export function owedTotal(l: Loan, now: number): number {
   const a = accrued(l, now);
   return l.principal + a.lender + a.protocol + l.owedFees;
+}
+
+/**
+ * Repaying before maturity costs an early repayment fee, paid to the Vault's lenders. Until the
+ * protocol sets its formula, the demo charges this share of the interest the repaid principal
+ * would still accrue up to maturity.
+ */
+export const EARLY_REPAY_SHARE = 0.5;
+
+/** The early repayment fee on each unit of principal repaid now: 0 at or after maturity. */
+export const earlyFeeRate = (l: Loan, now: number) => (l.status === 'open' && now < l.due ? (EARLY_REPAY_SHARE * l.borrowerRate * (l.due - now)) / YEAR : 0);
+
+/** What closing a loan now takes, part by part. */
+export function payoff(l: Loan, now: number) {
+  const a = accrued(l, now);
+  const interestNow = a.lender + a.protocol;
+  // Principal already due at a renewal is not repaid early.
+  const early = Math.max(0, l.principal - l.dueAmount) * earlyFeeRate(l, now);
+  return { principal: l.principal, interest: interestNow, fees: l.owedFees, early, total: l.principal + interestNow + l.owedFees + early };
 }
 
 export function loanLtv(s: State, l: Loan): number {
@@ -237,7 +256,7 @@ function payQueue(s: State, v: Vault): number {
       `Exit queue of ${v.name} paid ${usd(s, v, pay)} to ${nameOf(r.lender)}`,
       r.shares <= 1e-6 ? 'The request is paid in full.' : `${usd(s, v, r.shares * price)} is still owed on this request.`,
       'ok',
-      { vaultId: v.id, wallets: [r.lender], note: `The exit queue paid ${usd(s, v, pay)}. It is ready to move to the wallet.` },
+      { vaultId: v.id, wallets: [r.lender], note: `The exit queue paid ${usd(s, v, pay)}. Ready to withdraw to the wallet.` },
     );
   }
   return total;
@@ -399,7 +418,7 @@ export function requestWithdraw(s0: State, vaultId: string, who: string, amount:
   const freeValue = free * price;
   const d = vaultDust(s, v);
   if (!(amount > 0)) return fail('Enter an amount to withdraw.');
-  if (amount > freeValue + d) return fail(`You can ask for up to ${usd(s, v, freeValue)}.`);
+  if (amount > freeValue + d) return fail(`The most you can request now is ${usd(s, v, freeValue)}, your exit value.`);
   const all = amount >= freeValue - d;
   const min = inAsset(s, assetOf(s, v), s.fees.minWithdraw);
   if (!all && amount < min) return fail(`A request must be at least ${usd(s, v, min)}, or all of your shares.`);
@@ -408,10 +427,10 @@ export function requestWithdraw(s0: State, vaultId: string, who: string, amount:
   log(
     s,
     ALL_LENDING,
-    `${nameOf(who)} asked to withdraw ${usd(s, v, amount)} from ${v.name}`,
+    `${nameOf(who)} requested a withdrawal of ${usd(s, v, amount)} from ${v.name}`,
     'The request joins the exit queue and cannot be cancelled.',
     'deadline',
-    { vaultId: v.id, wallets: [who], note: `Asked to withdraw ${usd(s, v, amount)}.` },
+    { vaultId: v.id, wallets: [who], note: `Requested a withdrawal of ${usd(s, v, amount)}. Queued.` },
   );
   if (s.keeperAuto) payQueue(s, v);
   return ok(s);
@@ -425,7 +444,7 @@ export function withdrawBalance(s0: State, vaultId: string, who: string): Result
   const amount = seat.withdrawable;
   seat.withdrawable = 0;
   credit(s, who, assetOf(s, v), amount);
-  log(s, ['lender', 'private'], `${nameOf(who)} withdrew ${usd(s, v, amount)} to their wallet`, `From their withdrawable balance in ${v.name}.`, 'ok', { vaultId: v.id, wallets: [who], note: `Moved ${usd(s, v, amount)} to the wallet.` });
+  log(s, ['lender', 'private'], `${nameOf(who)} withdrew ${usd(s, v, amount)} to their wallet`, `From their withdrawable balance in ${v.name}.`, 'ok', { vaultId: v.id, wallets: [who], note: `Withdrew ${usd(s, v, amount)} to the wallet.` });
   return ok(s);
 }
 
@@ -569,7 +588,7 @@ function openFills(s: State, plan: TakePlan, market: MarketId, who: string, coll
       `${v.name} lent ${usd(s, v, f.amount)} to ${nameOf(who)} at ${pct(f.borrowerRate)}`,
       `Matched and funded. The Vault earns ${pct(f.lenderRate)}, fixed until maturity.`,
       'ok',
-      { vaultId: v.id, loanId: s.loans[s.loans.length - 1].id, wallets: [who], note: `Borrowed ${usd(s, v, f.amount)} at ${pct(f.borrowerRate)}, fixed until the due date.` },
+      { vaultId: v.id, loanId: s.loans[s.loans.length - 1].id, wallets: [who], note: `Borrowed ${usd(s, v, f.amount)} at ${pct(f.borrowerRate)} Fixed APR, until maturity.` },
     );
   }
 }
@@ -662,7 +681,7 @@ export function borrow(s0: State, market: MarketId, who: string, amount: number,
   s.seq += 1;
   const offer: Offer = { id: `O${s.seq}`, who, asset, market, amount: left, collateral: restColl, rateCap: rest.rateCap!, due: opts.due, expires: rest.expires ?? null, postedAt: s.now, filled: 0 };
   (s.offers ??= []).push(offer);
-  log(s, ['borrower', 'curator'], `${nameOf(who)} posted an offer to borrow ${amountText(left, asset)} at up to ${pct(offer.rateCap)}`, 'It waits for Vaults with this due date to have money to lend.', 'ok', {
+  log(s, ['borrower', 'curator'], `${nameOf(who)} posted an offer to borrow ${amountText(left, asset)} at up to ${pct(offer.rateCap)}`, 'It waits for Vaults with this maturity to have money to lend.', 'ok', {
     wallets: [who],
     note: `Posted an offer to borrow ${amountText(left, asset)} at up to ${pct(offer.rateCap)}, due ${new Date(offer.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`,
   });
@@ -706,7 +725,7 @@ function endOffer(s: State, o: Offer, why: string | null) {
 function expireOffers(s: State) {
   for (const o of [...(s.offers ?? [])]) {
     if (o.expires !== null && s.now >= o.expires) endOffer(s, o, 'it reached its end time');
-    else if (s.now >= o.due) endOffer(s, o, 'its due date passed');
+    else if (s.now >= o.due) endOffer(s, o, 'its maturity passed');
   }
 }
 
@@ -786,9 +805,9 @@ export interface NewVault {
 export function createVault(s0: State, who: string, x: NewVault): Result {
   const s = clone(s0);
   const bank = bankById(s, x.bankId);
-  if (!bank) return fail('Pick where waiting money earns.');
+  if (!bank) return fail('Pick where unused capital earns.');
   if (![7, 30, 60].includes(x.termDays)) return fail('Terms run 7, 30, or 60 days.');
-  if (!Object.values(x.markets).some(Boolean)) return fail('Pick at least one thing borrowers can put up.');
+  if (!Object.values(x.markets).some(Boolean)) return fail('Pick at least one collateral.');
   const fee = x.kind === 'pool' ? (x.curatorFee ?? 0.1) : 0;
   if (fee < 0 || fee > 0.2 + 1e-9) return fail('The curator fee is at most 20%.');
   for (const [m, t] of Object.entries(x.markets)) {
@@ -861,7 +880,15 @@ export function convert(s0: State, market: MarketId, who: string, debt: number, 
   account.debt = Math.max(0, account.debt - debt);
   account.collateral[market] = (account.collateral[market] ?? 0) - collateral;
   openFills(s, plan, market, who, collateral, principal);
-  log(s, ['borrower'], `${nameOf(who)} converted ${amountText(debt, asset)} of P0 debt to a fixed rate`, 'The Vault repaid the P0 debt and the collateral moved in the same step.', 'ok', { wallets: [who] });
+  const fee = amountText(principal - debt, asset);
+  log(
+    s,
+    ['borrower'],
+    `${nameOf(who)} converted ${amountText(debt, asset)} of P0 debt to a fixed rate`,
+    `The Vault repaid the P0 debt and the collateral moved in the same step. The new principal is ${amountText(principal, asset)}: the debt plus a ${fee} origination fee.`,
+    'ok',
+    { wallets: [who], note: `Fixed the rate on ${amountText(debt, asset)} of Project 0 debt. The new principal is ${amountText(principal, asset)}, with a ${fee} origination fee.` },
+  );
   return ok(s);
 }
 
@@ -870,7 +897,8 @@ export function repay(s0: State, who: string, loanId: string, amount: number): R
   const l = loanById(s, loanId);
   const v = vaultById(s, l.vaultId);
   accrueLoan(l, s.now);
-  const owed = owedTotal(l, s.now);
+  const rate = earlyFeeRate(l, s.now);
+  const owed = payoff(l, s.now).total;
   if (!(amount > 0)) return fail('Enter an amount to repay.');
   const pay = Math.min(amount, owed);
   const asset = assetOf(s, v);
@@ -885,7 +913,10 @@ export function repay(s0: State, who: string, loanId: string, amount: number): R
   left -= protocol;
   const lenderInterest = Math.min(left, l.owedLender);
   left -= lenderInterest;
-  const principal = dueFirst + Math.min(left, l.principal - dueFirst);
+  // The rest repays principal before maturity, with the early repayment fee on it.
+  const early = Math.min(l.principal - dueFirst, left / (1 + rate));
+  const earlyFee = early * rate;
+  const principal = dueFirst + early;
   const remaining = l.principal - principal;
   const minLoan = inAsset(s, asset, s.fees.minLoan);
   if (remaining > d && remaining < minLoan) {
@@ -904,15 +935,16 @@ export function repay(s0: State, who: string, loanId: string, amount: number): R
   v.lent -= principal;
   v.held += principal;
   protocolIncome(s, v, fees + protocol);
-  collectLenderInterest(v, lenderInterest);
+  collectLenderInterest(v, lenderInterest + earlyFee);
   const closed = l.principal <= d && l.owedLender + l.owedProtocol + l.owedFees <= d;
+  const feeNote = earlyFee > d ? ` It included an early repayment fee of ${usd(s, v, earlyFee)}, paid to the Vault's lenders.` : '';
   log(
     s,
     ['borrower', 'lender', 'private', 'curator'],
     `${nameOf(who)} repaid ${usd(s, v, pay)} to ${v.name}`,
-    closed ? 'The loan is closed and its collateral is released.' : `${usd(s, v, owedTotal(l, s.now))} is still owed.`,
+    (closed ? 'The loan is closed and its collateral is released.' : `${usd(s, v, owedTotal(l, s.now))} is still owed.`) + feeNote,
     'ok',
-    { vaultId: v.id, loanId: l.id, wallets: [who], note: closed ? `Repaid ${usd(s, v, pay)}. The loan is closed and its collateral is back in the wallet.` : `Repaid ${usd(s, v, pay)}.` },
+    { vaultId: v.id, loanId: l.id, wallets: [who], note: (closed ? `Repaid ${usd(s, v, pay)}. The loan is closed and its collateral is back in the wallet.` : `Repaid ${usd(s, v, pay)}.`) + feeNote },
   );
   if (closed) closeLoan(s, l, 'repaid');
   afterInflow(s, v);
@@ -935,7 +967,7 @@ export function setRecurring(s0: State, who: string, loanId: string, on: boolean
     on ? `${nameOf(who)} set a loan from ${v.name} to recurring` : `${nameOf(who)} set a loan from ${v.name} to end at maturity`,
     on ? `It renews if the new rate is at or under ${pct(limit as number)}.` : 'It is due in full at maturity.',
     'deadline',
-    { vaultId: v.id, loanId: l.id, wallets: [who], note: on ? `Set to recurring, at up to ${pct(limit as number)}.` : 'Set to end at its due date.' },
+    { vaultId: v.id, loanId: l.id, wallets: [who], note: on ? `Set to recurring, at up to ${pct(limit as number)}.` : 'Set to end at maturity.' },
   );
   return ok(s);
 }
@@ -953,55 +985,50 @@ export function addCollateral(s0: State, who: string, loanId: string, quantity: 
 
 // Curator actions
 
-export function publishChange(s0: State, vaultId: string, settings: VaultSettings, note: string): Result {
-  const s = clone(s0);
-  const v = vaultById(s, vaultId);
-  const c = settings.curve;
-  for (let i = 0; i < c.length; i++) {
-    if (c[i].spread < 0) return fail('A spread is never below zero.');
-    if (i > 0 && c[i].spread < c[i - 1].spread - 1e-12) return fail('The spread never falls as the lent share rises.');
-  }
-  for (const [m, t] of Object.entries(settings.markets)) {
-    if (!t) continue;
-    if (t.liqLtv < t.maxLtv + 0.02 - 1e-9) return fail(`In ${m}, liquidation LTV must be at least max LTV plus 2 points.`);
-    if (t.liqLtv * (1 + s.fees.keeperFee + s.fees.resolutionFee) >= 1) return fail(`In ${m}, liquidation LTV is too high to leave room for the fees.`);
-  }
-  const appliesAt = v.maturity - s.now >= 3 * DAY ? v.maturity : v.maturity + v.termDays * DAY;
-  v.pending = { settings, publishedAt: s.now, appliesAt, note };
-  log(
-    s,
-    ALL_LENDING,
-    `${v.name} published a change: ${note}`,
-    'It applies from the start of a term, never during one. Lenders have at least three days to join the exit queue first.',
-    'deadline',
-    { vaultId: v.id },
-  );
-  return ok(s);
-}
-
 /**
- * The curator changes a Vault's rules, as the live program's UpdateSubVault
- * does: margin and LTV apply at once to new loans. Open loans keep the terms
- * they were made on. The curator fee is not something that can change.
+ * The curator proposes new rules (pricing spread, LTVs). They take effect from the next round that
+ * starts at least 72 hours later, so lenders can request a withdrawal first. Open loans keep the
+ * terms they were made on. The curator fee never changes. A new proposal replaces one still waiting.
  */
-export function updateVault(s0: State, vaultId: string, who: string, settings: VaultSettings, note: string): Result {
+export function proposeChange(s0: State, vaultId: string, who: string, settings: VaultSettings, note: string): Result {
   const s = clone(s0);
   const v = vaultById(s, vaultId);
   if (v.curator !== who) return fail('Only the curator changes this Vault.');
   const c = settings.curve;
   for (let i = 0; i < c.length; i++) {
     if (c[i].spread < 0) return fail('A spread is never below zero.');
-    if (i > 0 && c[i].spread < c[i - 1].spread - 1e-12) return fail('The spread never falls as the lent share rises.');
+    if (i > 0 && c[i].spread < c[i - 1].spread - 1e-12) return fail('The spread never falls as utilization rises.');
   }
   for (const [m, t] of Object.entries(settings.markets)) {
     if (!t) continue;
-    if (t.liqLtv < t.maxLtv + 0.02 - 1e-9) return fail(`In ${m}, the sale LTV must be at least the max LTV plus 2 points.`);
-    if (t.liqLtv * (1 + s.fees.keeperFee + s.fees.resolutionFee) >= 1) return fail(`In ${m}, the sale LTV is too high to leave room for the fees.`);
+    if (t.liqLtv < t.maxLtv + 0.02 - 1e-9) return fail(`In ${m}, the liquidation LTV must be at least the maximum borrowing LTV plus 2 points.`);
+    if (t.liqLtv * (1 + s.fees.keeperFee + s.fees.resolutionFee) >= 1) return fail(`In ${m}, the liquidation LTV is too high to leave room for the fees.`);
   }
-  v.settings = settings;
+  const appliesAt = changeAppliesAt(v, s.now);
+  v.pending = { settings, publishedAt: s.now, appliesAt, note };
+  const when = new Date(appliesAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  log(
+    s,
+    ALL_LENDING,
+    `${v.name} proposed a rule change: ${note}`,
+    `It takes effect from the round that starts ${when}, at least 72 hours from now. Open loans keep their terms.`,
+    'deadline',
+    { vaultId: v.id, wallets: [who], note: `Proposed for ${v.name}: ${note}. Takes effect ${when}.` },
+  );
+  return ok(s);
+}
+
+/** When a rule change proposed at `now` takes effect: the next round start at least 72 hours away. */
+export const changeAppliesAt = (v: Vault, now: number) => (v.maturity - now >= 3 * DAY ? v.maturity : v.maturity + v.termDays * DAY);
+
+/** Withdraws a proposed change that has not taken effect yet. */
+export function cancelChange(s0: State, vaultId: string, who: string): Result {
+  const s = clone(s0);
+  const v = vaultById(s, vaultId);
+  if (v.curator !== who) return fail('Only the curator changes this Vault.');
+  if (!v.pending) return fail('There is no proposed change.');
+  log(s, ALL_LENDING, `${v.name} withdrew its proposed change: ${v.pending.note}`, undefined, 'ok', { vaultId: v.id, wallets: [who], note: `Withdrew the proposed change: ${v.pending.note}.` });
   v.pending = null;
-  log(s, ALL_LENDING, `${v.name} changed its rules: ${note}`, 'New loans use the new rules. Open loans keep theirs.', 'ok', { vaultId: v.id, wallets: [who], note: `Changed the rules of ${v.name}: ${note}.` });
-  matchOffers(s);
   return ok(s);
 }
 
@@ -1073,7 +1100,7 @@ function closeMaturity(s: State, v: Vault) {
   v.cutoff = null;
   if (v.pending && v.pending.appliesAt <= maturity) {
     v.settings = v.pending.settings;
-    log(s, ALL_LENDING, `${v.name} applied its published change: ${v.pending.note}`, undefined, 'deadline', { vaultId: v.id });
+    log(s, ALL_LENDING, `${v.name}'s rule change took effect: ${v.pending.note}`, 'New loans use the new rules. Open loans keep theirs.', 'deadline', { vaultId: v.id, wallets: [v.curator], note: `Rule change took effect: ${v.pending.note}.` });
     v.pending = null;
   }
   for (const l of live) {
@@ -1110,7 +1137,7 @@ function closeMaturity(s: State, v: Vault) {
       );
     } else {
       l.status = 'due';
-      log(s, ['borrower', 'curator', 'private'], `Loan to ${nameOf(l.borrower)} from ${v.name} is due`, 'It has one day of grace.', 'due', { vaultId: v.id, loanId: l.id, wallets: [l.borrower], note: 'Reached its due date. There is one day of grace to repay it.' });
+      log(s, ['borrower', 'curator', 'private'], `Loan to ${nameOf(l.borrower)} from ${v.name} is due`, 'It has one day of grace.', 'due', { vaultId: v.id, loanId: l.id, wallets: [l.borrower], note: `Reached maturity. Repay by the grace deadline, 24 hours from now, or enough collateral is sold to repay it.` });
     }
   }
   log(
@@ -1185,7 +1212,7 @@ function processRenewal(s: State, l: Loan, by: string): boolean {
     `Loan to ${nameOf(l.borrower)} from ${v.name} renewed at ${pct(check.borrowerRate)}`,
     `Processed by ${nameOf(by)}, which earned ${usd(s, v, reward)} of the ${usd(s, v, fee)} renewal fee.`,
     'ok',
-    { vaultId: v.id, loanId: l.id, wallets: [l.borrower, by], note: late ? `Renewed at ${pct(check.borrowerRate)}.` : `Set to renew at ${pct(check.borrowerRate)} on its due date.` },
+    { vaultId: v.id, loanId: l.id, wallets: [l.borrower, by], note: late ? `Renewed at ${pct(check.borrowerRate)}.` : `Set to renew at ${pct(check.borrowerRate)} at maturity.` },
   );
   return true;
 }
@@ -1225,7 +1252,7 @@ function settle(s: State, l: Loan, by: string): boolean {
       `${nameOf(by)} settled the unpaid loan to ${nameOf(l.borrower)} from ${v.name}`,
       `Repaid ${usd(s, v, r.repay)} and took collateral worth ${usd(s, v, r.taken)}. The rest of the collateral went back to the borrower.`,
       'due',
-      { vaultId: v.id, loanId: l.id, wallets: [l.borrower, by], note: `Not repaid by the end of the grace day. ${amountText(had - l.collateral, l.market)} of collateral was sold to repay ${usd(s, v, r.repay)}. The rest went back to the wallet and the loan is closed.` },
+      { vaultId: v.id, loanId: l.id, wallets: [l.borrower, by], note: `Not repaid by the grace deadline. ${amountText(had - l.collateral, l.market)} of collateral was sold to repay ${usd(s, v, r.repay)}. The rest went back to the wallet and the loan is closed.` },
     );
     writeOff(s, v, l, r.shortPrincipal);
     closeLoan(s, l, 'settled');
@@ -1281,7 +1308,7 @@ function liquidate(s: State, l: Loan, by: string): boolean {
       `${nameOf(by)} liquidated ${usd(s, v, r.repay)} of the loan to ${nameOf(l.borrower)} from ${v.name}`,
       closed
         ? 'The loan is closed. The rest of the collateral went back to the borrower.'
-        : `Took collateral worth ${usd(s, v, r.taken)}. The loan is back at its max LTV of ${(l.maxLtv * 100).toFixed(0)}%.`,
+        : `Took collateral worth ${usd(s, v, r.taken)}. The loan is back at its Maximum borrowing LTV of ${(l.maxLtv * 100).toFixed(0)}%.`,
       'risk',
       { vaultId: v.id, loanId: l.id, wallets: [l.borrower, by], note: `Liquidated: ${amountText(had - l.collateral, l.market)} of collateral was sold to repay ${usd(s, v, r.repay)}.${closed ? ' The loan is closed.' : ` The LTV is back at ${(l.maxLtv * 100).toFixed(0)}%.`}` },
     );
@@ -1535,6 +1562,6 @@ export function shiftBankRates(s0: State, delta: number): Result {
     b.rate = Math.max(0, b.rate + delta);
     b.borrowRate = Math.max(b.rate, b.borrowRate + delta);
   }
-  log(s, ['lender', 'private', 'curator', 'borrower'], `Every P0 lending rate moved ${delta > 0 ? 'up' : 'down'} by ${pct(Math.abs(delta))}`, 'Waiting money and new quotes reprice. Open loans keep their rate.', 'deadline');
+  log(s, ['lender', 'private', 'curator', 'borrower'], `Every P0 lending rate moved ${delta > 0 ? 'up' : 'down'} by ${pct(Math.abs(delta))}`, 'Unused capital and new quotes reprice. Open loans keep their rate.', 'deadline');
   return ok(s);
 }

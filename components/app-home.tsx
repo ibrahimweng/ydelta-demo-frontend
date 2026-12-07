@@ -23,7 +23,7 @@ import { AheadBar } from './time';
 
 const MODE = 'ydelta-mode-v1';
 
-/** The demo account's wallet address, shown the way a connected Solana wallet is. */
+/** The demo account's wallet address. The wallet is simulated: its balances are test money. */
 const ADDRESS = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 
@@ -94,7 +94,7 @@ function Home() {
   return (
     <TourProvider setTab={setTab}>
       <KitProvider goTab={setTab} pro={pro}>
-      <TipsProvider goTab={setTab} lendInto={lendInto}>
+      <TipsProvider goTab={setTab} lendInto={lendInto} tab={tab}>
       <div className="app">
         <header className="topbar">
           <div className="topbar-in">
@@ -133,7 +133,7 @@ function Home() {
           {tab === 'lend' && <Lend key={intent?.n ?? 0} intent={intent} onDone={() => setTab('money')} />}
           {tab === 'borrow' && <Borrow onDone={() => setTab('money')} />}
           {tab === 'money' && <Money go={setTab} pro={pro} />}
-          {tab === 'vaults' && <AllVaults onLend={lendInto} />}
+          {tab === 'vaults' && <AllVaults onLend={lendInto} go={setTab} />}
           {tab === 'mine' && <MyVaults />}
         </main>
         <ToastView />
@@ -184,7 +184,7 @@ function Wallet() {
   const w = s.wallets.you ?? {};
   return (
     <div className="wallet" ref={box}>
-      <button type="button" className="wallet-btn wallet-connected" aria-expanded={open} onClick={() => setOpen((x) => !x)} aria-label={`Wallet ${ADDRESS}, ${money(walletDollars(s), 'USDC', { cents: false })}`}>
+      <button type="button" className="wallet-btn wallet-connected" aria-expanded={open} onClick={() => setOpen((x) => !x)} aria-label={`Demo wallet ${short(ADDRESS)}, ${money(walletDollars(s), 'USDC', { cents: false })} in simulated balances`}>
         <span className="wallet-addr">
           <span className="wallet-live" aria-hidden />
           {short(ADDRESS)}
@@ -198,7 +198,7 @@ function Wallet() {
             <span className="wallet-live" aria-hidden />
             <span>
               <strong>{short(ADDRESS)}</strong>
-              <span className="muted small">Solana · connected</span>
+              <span className="muted small">Demo wallet · Simulated balances</span>
             </span>
           </div>
           {(Object.keys(w) as AssetId[]).map((a) => (

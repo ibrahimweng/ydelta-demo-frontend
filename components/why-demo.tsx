@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Glyph } from './glyph';
 
 const STEPS = [
-  { title: 'The price is set for you', text: 'Each Vault quotes a rate. Take it straight away. No offers to post, no waiting for a match.' },
-  { title: 'Waiting money still earns', text: 'Money not lent yet, and what borrowers put up, keep earning in the lending market underneath the whole time.' },
-  { title: 'Switch to fixed in one step', text: 'Have a loan at a rate that moves? Lock it at a fixed rate without paying it off first.' },
+  { title: 'Ready quotes', text: 'Vaults quote rates up front. Accept any available quote within your limits. No offers to post, no waiting for a match.' },
+  { title: 'Earn between loans', text: 'Capital not lent yet, and borrowers’ collateral, keep earning while deployed in the underlying lending market.' },
+  { title: 'Switch to fixed in one step', text: 'Convert eligible variable-rate Project 0 debt into fixed-rate loans in one transaction.' },
 ];
 
 /**
@@ -37,13 +37,13 @@ export function WhyDemo() {
   return (
     <div className="demo" ref={box} onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}>
       <div className="demo-stage" aria-hidden>
-        <Window on={on === 0}>
+        <Window on={on === 0} tab="Borrow">
           <SceneQuote />
         </Window>
-        <Window on={on === 1}>
+        <Window on={on === 1} tab="Lend">
           <SceneWaiting />
         </Window>
-        <Window on={on === 2}>
+        <Window on={on === 2} tab="Dashboard">
           <SceneFix />
         </Window>
       </div>
@@ -73,8 +73,8 @@ export function WhyDemo() {
   );
 }
 
-/** A plain line drawing of a browser window, with the app inside it. */
-function Window({ on, children }: { on: boolean; children: React.ReactNode }) {
+/** A plain line drawing of a browser window, with the app inside it, on the given tab. */
+function Window({ on, tab, children }: { on: boolean; tab: string; children: React.ReactNode }) {
   return (
     <div className={`demo-scene${on ? ' is-on' : ''}`}>
       <div className="demo-win">
@@ -93,9 +93,11 @@ function Window({ on, children }: { on: boolean; children: React.ReactNode }) {
             yDelta
           </span>
           <span className="demo-tabs">
-            <span className="is-on">Lend</span>
-            <span>Borrow</span>
-            <span>Dashboard</span>
+            {['Lend', 'Borrow', 'Dashboard'].map((t) => (
+              <span key={t} className={t === tab ? 'is-on' : undefined}>
+                {t}
+              </span>
+            ))}
           </span>
           <span className="demo-wallet">
             <Glyph name="wallet" size={13} /> $10,000
@@ -111,7 +113,7 @@ function SceneQuote() {
   return (
     <>
       <div className="demo-base">
-        <p className="demo-h">Lend</p>
+        <p className="demo-h">Borrow</p>
         <div className="demo-row">
           <span className="demo-chip is-on">USDC</span>
           <span className="demo-chip">SOL</span>
@@ -131,15 +133,15 @@ function SceneQuote() {
         <span className="demo-pop">
           <Glyph name="check" size={12} /> No offer to post
         </span>
-        <p className="demo-label">You earn</p>
+        <p className="demo-label">Quoted rate</p>
         <p className="demo-big">
-          4.00% <span>a year, fixed</span>
+          5.20% <span>Fixed APR</span>
         </p>
         <div className="demo-line">
-          <span className="muted">By 12 Dec</span>
-          <strong className="pos">+$1.98</strong>
+          <span className="muted">Interest to 12 Dec</span>
+          <strong>$4.27</strong>
         </div>
-        <span className="demo-btn">Lend now</span>
+        <span className="demo-btn">Borrow now</span>
       </div>
     </>
   );
@@ -156,19 +158,19 @@ function SceneWaiting() {
         </div>
         <div className="demo-line">
           <span>
-            <i className="demo-key" /> Lent out · 62%
+            <i className="demo-key" /> Lent · 62%
           </span>
           <span>
-            <i className="demo-key demo-key-wait" /> Waiting · 38%
+            <i className="demo-key demo-key-wait" /> Unused · 38%
           </span>
         </div>
         <div className="demo-rows">
           <div>
-            <span className="muted">Lenders earn</span>
+            <span className="muted">Estimated lending APR</span>
             <strong>4.00%</strong>
           </div>
           <div>
-            <span className="muted">Round ends</span>
+            <span className="muted">Maturity</span>
             <strong>12 Dec</strong>
           </div>
         </div>
@@ -177,9 +179,9 @@ function SceneWaiting() {
         <span className="demo-pop">
           <Glyph name="trending-up" size={12} /> +$3.22 today
         </span>
-        <p className="demo-label">Waiting money</p>
+        <p className="demo-label">Unused capital</p>
         <p className="demo-big">
-          $38,000 <span>earning while it waits</span>
+          $38,000 <span>earning in Project 0</span>
         </p>
         <svg className="demo-spark" viewBox="0 0 200 48" aria-hidden>
           <path d="M2 40 C 30 38, 44 30, 70 30 S 110 22, 130 18 S 170 10, 198 6" fill="none" stroke="currentColor" strokeWidth="1.6" />
@@ -200,9 +202,9 @@ function SceneFix() {
             <strong>$2,500</strong>
           </div>
           <div className="demo-line">
-            <span className="muted">Rate</span>
+            <span className="muted">Variable APR</span>
             <span className="demo-moving">
-              6.8%, moving
+              6.80%
               <svg viewBox="0 0 60 16" aria-hidden>
                 <path d="M1 9 C 8 2, 12 14, 20 8 S 32 2, 40 9 S 52 14, 59 6" fill="none" stroke="currentColor" strokeWidth="1.4" />
               </svg>
@@ -216,11 +218,11 @@ function SceneFix() {
         </span>
         <p className="demo-label">Fix my rate</p>
         <p className="demo-big">
-          5.40% <span>fixed until 9 Dec</span>
+          5.40% <span>Fixed APR until 9 Dec</span>
         </p>
         <div className="demo-line">
           <span className="muted">Was</span>
-          <span className="demo-strike">6.8%, moving</span>
+          <span className="demo-strike">6.80% variable</span>
         </div>
         <span className="demo-btn">Fix it</span>
       </div>

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import type { State } from '@/lib/sim/types.ts';
 import { DAY, HOUR } from '@/lib/sim/rates.ts';
 import { YOU, deposits, myLoans, myVaults, walletDollars } from '@/lib/views';
-import { aheadText, clock, day, moment, weekday } from '@/lib/format';
+import { aheadText, clock, day, deadline, moment, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Glyph } from './glyph';
 import { Roll } from './roll';
@@ -16,29 +16,35 @@ interface Mark {
   t: number;
   label: string;
   icon: GlyphName;
+  /** A grace deadline: the last moment to repay. It always has a mark of its own, apart from the loan's maturity. */
+  deadline?: boolean;
 }
 
-/** The dates worth stopping at: yours only. */
+/** The dates worth stopping at: yours only. A loan has two: Loan due (maturity) and Last day to repay (grace deadline). */
 export function marksOf(s: State): Mark[] {
   const out: Mark[] = [];
   for (const l of myLoans(s)) {
     if (!l.overdue) out.push({ t: l.loan.due, label: 'Loan due', icon: 'calendar-clock' });
-    out.push({ t: l.lastDay, label: 'Last day to repay', icon: 'hourglass' });
+    out.push({ t: l.lastDay, label: 'Last day to repay', icon: 'hourglass', deadline: true });
   }
   for (const d of deposits(s)) {
     if (d.leavingBy) out.push({ t: d.leavingBy, label: 'Paid out', icon: 'coins' });
-    out.push({ t: d.vault.maturity, label: 'Round ends', icon: 'refresh-cw' });
+    out.push({ t: d.vault.maturity, label: 'Vault matures', icon: 'refresh-cw' });
   }
-  for (const v of myVaults(s)) out.push({ t: v.vault.maturity, label: 'Your Vault’s round ends', icon: 'vault' });
-  // Two things on the same day share one mark, and say both.
-  const byDay = new Map<number, Mark>();
+  for (const v of myVaults(s)) out.push({ t: v.vault.maturity, label: 'Your Vault matures', icon: 'vault' });
+  // Two things on the same day share one mark, and say both. A grace deadline never shares.
+  const byDay = new Map<string, Mark>();
   for (const m of out.filter((x) => x.t > s.now)) {
-    const had = byDay.get(m.t);
-    if (!had) byDay.set(m.t, { ...m });
+    const key = `${m.deadline ? 'd' : 'm'}${m.t}`;
+    const had = byDay.get(key);
+    if (!had) byDay.set(key, { ...m });
     else if (!had.label.includes(m.label)) had.label = `${had.label} · ${m.label}`;
   }
   return [...byDay.values()].sort((a, b) => a.t - b.t);
 }
+
+/** When a mark is, as its tip says it: a grace deadline in local time and UTC, anything else by day. */
+const markWhen = (m: Mark) => (m.deadline ? deadline(m.t) : day(m.t));
 
 /** What happened to you between now and the previewed date. */
 function changes(real: State, ahead: State) {
@@ -100,14 +106,20 @@ export function TimeSlider({ compact, onDone, onGo }: { compact?: boolean; onDon
   const daysAhead = Math.round((at - now) / DAY);
 
   // Marks closer than a finger's width share one dot: it goes to the earlier date and names both.
+  // Grace deadlines sit on their own line under the track, so a loan's two dates never merge.
   const near = compact ? 7 : 5;
-  const dots: Mark[] = [];
-  for (const m of marks) {
-    const prev = dots[dots.length - 1];
-    if (prev && pos(m.t) - pos(prev.t) < near) {
-      if (!prev.label.includes(m.label)) prev.label = `${prev.label} · ${m.label}`;
-    } else dots.push({ ...m });
-  }
+  const lane = (ms: Mark[]) => {
+    const out: Mark[] = [];
+    for (const m of ms) {
+      const prev = out[out.length - 1];
+      if (prev && pos(m.t) - pos(prev.t) < near) {
+        if (!prev.label.includes(m.label)) prev.label = `${prev.label} · ${m.label}`;
+      } else out.push({ ...m });
+    }
+    return out;
+  };
+  const dots = [...lane(marks.filter((m) => !m.deadline)), ...lane(marks.filter((m) => m.deadline))].sort((a, b) => a.t - b.t);
+  const twoLanes = dots.some((m) => m.deadline);
 
   const step = (n: number) => {
     const t = Math.min(end, Math.max(now, at + n * DAY));
@@ -156,7 +168,7 @@ export function TimeSlider({ compact, onDone, onGo }: { compact?: boolean; onDon
         <Figure label="In your wallet" now={today.wallet} then={then.wallet} good="up" />
       </div>
 
-      <div className="time-track" style={{ '--at': pos(at), '--day': `${(DAY / (end - now)) * 100}%` } as React.CSSProperties}>
+      <div className={`time-track${twoLanes ? ' time-track-2' : ''}`} style={{ '--at': pos(at), '--day': `${(DAY / (end - now)) * 100}%` } as React.CSSProperties}>
         <span className="time-ruler" aria-hidden />
         <input
           type="range"
@@ -175,17 +187,17 @@ export function TimeSlider({ compact, onDone, onGo }: { compact?: boolean; onDon
         </span>
         {dots.map((m) => (
           <button
-            key={m.t}
+            key={`${m.deadline ? 'd' : 'm'}${m.t}`}
             type="button"
-            className={`time-mark${at >= m.t ? ' time-mark-past' : ''}`}
+            className={`time-mark${m.deadline ? ' time-mark-deadline' : ''}${at >= m.t ? ' time-mark-past' : ''}${pos(m.t) > 75 ? ' time-mark-end' : pos(m.t) < 25 ? ' time-mark-start' : ''}`}
             style={{ left: `${pos(m.t)}%` }}
             data-tour="time-mark"
             onClick={() => preview(m.t)}
-            title={`${m.label}: ${weekday(m.t)}`}
+            aria-label={`${m.label}: ${m.deadline ? deadline(m.t) : weekday(m.t)}`}
           >
             <span className="time-dot" />
             <span className="time-tip">
-              <Glyph name={m.icon} size={13} /> {m.label} · {day(m.t)}
+              <Glyph name={m.icon} size={13} /> {m.label} · {markWhen(m)}
             </span>
           </button>
         ))}
@@ -202,7 +214,7 @@ export function TimeSlider({ compact, onDone, onGo }: { compact?: boolean; onDon
               <span className="muted">
                 {nextIn} more {nextIn === 1 ? 'day' : 'days'}:
               </span>{' '}
-              <strong>{nextWhat}</strong> <span className="muted">on {day(next.t)}</span>
+              <strong>{nextWhat}</strong> <span className="muted">{next.deadline ? `by ${deadline(next.t)}` : `on ${day(next.t)}`}</span>
             </>
           ) : (
             <span className="muted">Nothing else of yours is due in this window.</span>

@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssetId, MarketId, TakePlan } from '@/lib/sim/types.ts';
-import { assetOf, borrow, borrowerQuote, convert, lendable, lendingBlock, nowQuote, p0BankFor, type RestMode } from '@/lib/sim/engine.ts';
+import { EARLY_REPAY_SHARE, assetOf, borrow, borrowerQuote, convert, graceEnd, lendable, lendingBlock, nowQuote, p0BankFor, type RestMode } from '@/lib/sim/engine.ts';
 import { DAY } from '@/lib/sim/rates.ts';
 import { ANY_RATE, COLLATERALS, LOAN_ASSETS, YOU, bestMaxLtv, borrowOptions, defaultOption, fixOptions, offerOdds, p0Loan, salePrice, walletOf } from '@/lib/views';
-import { day, inDays, money, parseAmount, pct, weekday } from '@/lib/format';
+import { day, deadline, inDays, money, parseAmount, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Glyph } from './glyph';
 import { useTips } from './tips';
@@ -14,6 +14,13 @@ import { AmountField, AmountSlider, Coin, Confirm, Hint, Line, trim, unit, type 
 /** What a new loan starts at: half of what you put up, well inside every Vault's limit. */
 const START_LTV = 0.5;
 const START_AMOUNT: Record<AssetId, number> = { USDC: 2000, SOL: 10, BTC: 0.02, JITOSOL: 10 };
+
+/** An LTV as a whole percent: 68%. */
+const ltvPct = (n: number) => `${Math.round(n * 100)}%`;
+/** A fee share as a short percent: 2%, 0.5%. */
+const feePct = (n: number) => `${+(n * 100).toFixed(2)}%`;
+/** The early repayment fee, in words: "half" at the demo's 50%. */
+const earlyShare = EARLY_REPAY_SHARE === 0.5 ? 'half' : feePct(EARLY_REPAY_SHARE);
 
 export function Borrow({ onDone }: { onDone: () => void }) {
   return (
@@ -44,8 +51,8 @@ function NewLoan({ onDone }: { onDone: () => void }) {
   const price = (a: MarketId) => s.prices[a];
   const collaterals = COLLATERALS.filter((c) => c !== asset);
 
-  // What you put up follows the amount, at half its value, until you change it yourself.
-  // Past what your wallet holds at half, it puts up all of it, as long as that is within the most a Vault lends.
+  // Collateral follows the amount, at half its value, until you change it yourself.
+  // Past what your wallet holds at half, it posts all of it, as long as that is within the most any Vault lends.
   useEffect(() => {
     if (collEdited) return;
     const value = (amount * price(asset)) / price(market);
@@ -65,9 +72,10 @@ function NewLoan({ onDone }: { onDone: () => void }) {
   const lowest = full.length ? Math.min(...full.map((o) => o.rate)) : -1;
   const collValue = collateral * price(market);
   const ltv = collValue > 0 ? (amount * price(asset)) / collValue : 0;
-  const maxLtv = bestMaxLtv(s, asset, market);
+  // The selected quote's Maximum borrowing LTV: the summary, the slider's Max and the check below all use it.
+  const maxLtv = option ? option.maxLtv : bestMaxLtv(s, asset, market);
   const minLoan = s.fees.minLoan / price(asset);
-  // The slider's end: the most a Vault lends against what you put up (or could, from your wallet).
+  // The slider's end: the most this quote lends against your collateral (or could, from your wallet).
   const backing = collEdited ? collateral : haveColl;
   const maxBorrow = maxLtv > 0 ? Math.floor(((backing * price(market) * maxLtv) / price(asset)) * 100) / 100 : 0;
 
@@ -86,11 +94,13 @@ function NewLoan({ onDone }: { onDone: () => void }) {
       : mode === 'offer' && unfilled < minLoan - 1e-9
         ? `An offer must be at least ${money(minLoan, asset)}.`
         : mode === 'drop' && !(filled > 0)
-          ? 'No Vault has money for this date. Borrow it at a variable rate, or post an offer.'
+          ? 'No Vault has money for this date. Borrow it at a Variable APR, or post an offer.'
           : null;
   // What lands in your wallet now, and what stays locked.
   const getNow = (option?.receive ?? 0) + (mode === 'variable' ? unfilled : 0);
   const lockedNow = amount > 0 ? collateral * ((filled + (mode === 'drop' ? 0 : unfilled)) / amount) : 0;
+  // The principal borrowed now. The headline and the button both name it.
+  const borrowedNow = filled + (mode === 'variable' ? unfilled : 0);
   const goLabel =
     mode === 'offer' ? (filled > 0 ? `Borrow ${money(filled, asset)}, offer the rest` : `Post offer at ${pct(rateCap)}`) : mode === 'drop' && unfilled ? `Borrow ${money(filled, asset)}` : `Borrow ${money(amount, asset)}`;
 
@@ -102,12 +112,12 @@ function NewLoan({ onDone }: { onDone: () => void }) {
         : collateral > haveColl + 1e-9
           ? `Your wallet has ${money(haveColl, market)}.`
           : maxLtv > 0 && ltv > maxLtv + 1e-9
-            ? `Put up more. Vaults lend up to ${Math.round(maxLtv * 100)}% of what you put up.`
+            ? `Add collateral. This quote's Maximum borrowing LTV is ${ltvPct(maxLtv)}.`
             : !option
-              ? 'No Vault lends against this coin right now. Try another.'
+              ? 'No Vault lends against this asset right now. Try another.'
               : restProblem;
 
-  // Short of what to put up, or the date can't lend it all while another can: a tip offers the way on.
+  // Short of collateral, or the date can't lend it all while another can: a tip offers the way on.
   const tips = useTips();
   const fullAlt = unfilled > 0 ? options.find((o) => !o.unfilled) : undefined;
   useEffect(() => {
@@ -117,7 +127,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
       else if (fullAlt && option)
         tips.once({
           kind: 'room',
-          text: `${filled > 0 ? `Vaults due ${day(option.due)} can lend ${money(filled, asset)} of it.` : `Vaults due ${day(option.due)} have nothing to lend now.`} Vaults due ${day(fullAlt.due)} can lend all of it, at ${pct(fullAlt.rate)}.`,
+          text: `${filled > 0 ? `Vaults maturing ${day(option.due)} can lend ${money(filled, asset)} of it.` : `Vaults maturing ${day(option.due)} have nothing to lend now.`} Vaults maturing ${day(fullAlt.due)} can lend all of it, at a ${pct(fullAlt.rate)} Fixed APR.`,
           action: `Pick ${day(fullAlt.due)}`,
           run: () => setDue(fullAlt.due),
         });
@@ -126,7 +136,9 @@ function NewLoan({ onDone }: { onDone: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [amount, collateral, haveColl, market, option?.due, fullAlt?.due]);
 
-  const sell = option ? salePrice(s, asset, option.repay, collateral, option.liqLtv) : 0;
+  // The collateral behind the fixed part, and the price at which that part reaches its Liquidation LTV.
+  const fixedColl = amount > 0 ? collateral * (filled / amount) : 0;
+  const sell = option ? salePrice(s, asset, option.repay, fixedColl, option.liqLtv) : 0;
   const drop = sell > 0 ? 1 - sell / price(market) : 0;
 
   const pickAsset = (a: AssetId) => {
@@ -143,7 +155,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
       <div className="panel-main">
         <h2 id="borrow-title" className="panel-title">
           Borrow
-          <span className="panel-sub">Put something up, borrow against it, at a rate that won&apos;t change.</span>
+          <span className="panel-sub">Borrow against collateral at an APR fixed for this loan term. A renewal gets a new quote.</span>
         </h2>
 
         <div className="step">
@@ -162,7 +174,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
 
         <div className="step" data-tour="borrow-collateral">
           <p className="step-label">
-            <span className="step-n">2</span>What will you put up?
+            <span className="step-n">2</span>What will you use as collateral?
             <Hint tip="borrow-collateral" />
           </p>
           <div className="tiles tiles-4">
@@ -186,7 +198,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
           </div>
           <AmountField
             id="borrow-collateral"
-            label="Amount to put up"
+            label="Collateral amount"
             value={collText}
             onChange={(v) => {
               setCollEdited(true);
@@ -197,8 +209,8 @@ function NewLoan({ onDone }: { onDone: () => void }) {
             note={
               collateral > 0 ? (
                 <>
-                  Worth {money(collValue, 'USDC', { cents: false })}. You&apos;re borrowing <strong>{Math.round(ltv * 100)}%</strong> of it
-                  {maxLtv > 0 && <> (the most is {Math.round(maxLtv * 100)}%)</>}.
+                  Worth {money(collValue, 'USDC', { cents: false })}. Your LTV is <strong>{Math.round(ltv * 100)}%</strong>
+                  {maxLtv > 0 && <>. This quote&apos;s Maximum borrowing LTV is {ltvPct(maxLtv)}</>}.
                 </>
               ) : undefined
             }
@@ -207,11 +219,11 @@ function NewLoan({ onDone }: { onDone: () => void }) {
 
         <div className="step">
           <p className="step-label">
-            <span className="step-n">3</span>Pay back by
+            <span className="step-n">3</span>Pick a maturity
             <Hint tip="borrow-date" />
           </p>
           {options.length ? (
-            <div className="dstrip" role="radiogroup" aria-label="Due date" data-tour="borrow-dates">
+            <div className="dstrip" role="radiogroup" aria-label="Maturity" data-tour="borrow-dates">
               {options.map((o) => (
                 <button key={o.due} type="button" role="radio" aria-checked={o === option} className="dchip" onClick={() => {
                     setDue(o.due);
@@ -222,9 +234,15 @@ function NewLoan({ onDone }: { onDone: () => void }) {
                     <strong>{new Date(o.due).getDate()}</strong>
                   </span>
                   <span className="dchip-rate">{pct(o.rate)}</span>
-                  <span className="dchip-in">
-                    {o.unfilled ? <span className="badge badge-warn">{o.filled > 0 ? `${Math.round((o.filled / amount) * 100)}% from Vaults` : 'Offer or variable'}</span> : o.rate === lowest ? <span className="badge">Lowest</span> : inDays(o.due, s.now)}
+                  <span className="dchip-in">{inDays(o.due, s.now)}</span>
+                  <span className="dchip-cost">
+                    {o.unfilled ? (
+                      <span className="badge badge-warn">{o.filled > 0 ? `${Math.round((o.filled / amount) * 100)}% from Vaults` : 'Offer or variable'}</span>
+                    ) : (
+                      `${money(o.interest, asset)} interest`
+                    )}
                   </span>
+                  {!o.unfilled && o.rate === lowest && <span className="badge">Lowest APR</span>}
                 </button>
               ))}
             </div>
@@ -267,7 +285,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
                 <div className="rest-choices" role="radiogroup" aria-label="The rest">
                   <button type="button" role="radio" className="choice rest-choice" style={{ '--i': 1 } as React.CSSProperties} aria-checked={restMode === 'variable'} disabled={!!p0.why} onClick={() => setRestMode('variable')}>
                     <span className="rest-title">Borrow it now, variable</span>
-                    <span className="rest-sub">{p0.why ?? `${pct(p0.bank!.borrowRate)} today on Project 0. Fix it later.`}</span>
+                    <span className="rest-sub">{p0.why ?? `${pct(p0.bank!.borrowRate)} Variable APR today on Project 0. Fix it later.`}</span>
                   </button>
                   <button type="button" role="radio" className="choice rest-choice" style={{ '--i': 2 } as React.CSSProperties} aria-checked={restMode === 'offer'} onClick={() => setRestMode('offer')}>
                     <span className="rest-title">Post an offer</span>
@@ -308,7 +326,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
                             [
                               ['1d', 'In 1 day'],
                               ['7d', 'In 7 days'],
-                              ['due', 'On the due date'],
+                              ['due', 'At maturity'],
                             ] as const
                           ).map(([k, label]) => (
                             <button key={k} type="button" role="radio" className="chip" aria-checked={ends === k} onClick={() => setEnds(k)}>
@@ -339,28 +357,31 @@ function NewLoan({ onDone }: { onDone: () => void }) {
           onChange={setAmountText}
           asset={asset}
           max={maxBorrow}
-          note={maxBorrow > 0 ? `Up to ${money(maxBorrow, asset)} against ${collEdited ? 'what you put up' : `your ${unit(market)}`}.` : `You have no ${unit(market)} to put up.`}
+          note={maxBorrow > 0 ? `Up to ${money(maxBorrow, asset)} against ${collEdited ? 'this collateral' : `your ${unit(market)}`}, at a ${ltvPct(maxLtv)} Maximum borrowing LTV.` : `You have no ${unit(market)} to use as collateral.`}
         />
         {option && (
           <>
-            <Line label="You get now" value={money(getNow, asset)} strong />
-            {unfilled > 0 && filled > 0 && <Line label="From Vaults, fixed" value={money(filled, asset)} />}
-            {unfilled > 0 && mode === 'variable' && <Line label="On Project 0, variable" value={`${money(unfilled, asset)} at ${pct(p0.bank?.borrowRate ?? 0)}`} />}
+            {unfilled > 0 && filled > 0 && <Line label="From Vaults, Fixed APR" value={money(filled, asset)} />}
+            {unfilled > 0 && mode === 'variable' && <Line label="On Project 0, Variable APR" value={`${money(unfilled, asset)} at ${pct(p0.bank?.borrowRate ?? 0)}`} />}
             {unfilled > 0 && mode === 'offer' && <Line label="Offer, waiting" value={`${money(unfilled, asset)} at up to ${pct(rateCap)}`} />}
+            {filled > 0 && <Line label={<>Origination fee <Hint tip="b-fee" /></>} value={`−${money(option.plan.fee, asset)}`} />}
+            <Line label="You receive now" value={money(getNow, asset)} strong />
             {filled > 0 && (
               <>
-                <Line label={<>Fixed rate <Hint tip="b-rate" /></>} value={`${pct(option.rate)} a year`} tone="pos" />
-                <Line label="Interest" value={money(option.interest, asset)} />
-                <Line label={<>Opening fee <Hint tip="b-fee" /></>} value={money(option.plan.fee, asset)} />
-                <Line label={<>You repay by {weekday(option.due)} <Hint tip="b-repay" /></>} value={money(option.repay, asset)} strong />
+                <Line label={<>Fixed APR <Hint tip="b-rate" /></>} value={pct(option.rate)} tone="pos" />
+                <Line label="Interest to maturity" value={money(option.interest, asset)} />
+                <Line label={<>{unfilled > 0 ? 'Fixed part due' : 'Total due'} {weekday(option.due)} <Hint tip="b-repay" /></>} value={money(option.repay, asset)} strong />
               </>
             )}
-            <Line label={<>Locked <Hint tip="b-locked" /></>} value={money(lockedNow, market)} />
+            <Line label={<>Collateral locked <Hint tip="b-locked" /></>} value={money(lockedNow, market)} />
             {filled > 0 && (
-              <p className="summary-note">
-                If {unit(market)} falls to {money(sell, 'USDC')} ({Math.round(drop * 100)}% lower), some of it is sold to repay the loan. Miss the due date by
-                more than a day and it is sold too. <Hint tip="b-sale" />
-              </p>
+              <>
+                <Line label={<>Liquidation LTV <Hint tip="b-sale" /></>} value={ltvPct(option.liqLtv)} />
+                <p className="summary-note">
+                  Reached if {unit(market)} falls to {money(sell, 'USDC')} ({Math.round(drop * 100)}% lower). Repay by the grace deadline, 24 hours after
+                  maturity, or a keeper sells collateral to repay what is owed.
+                </p>
+              </>
             )}
           </>
         )}
@@ -395,22 +416,29 @@ function NewLoan({ onDone }: { onDone: () => void }) {
         <Confirm
           art="borrow"
           title={filled > 0 ? 'Borrow' : 'Post an offer'}
-          big={money(getNow > 0 ? getNow : unfilled, asset)}
+          big={money(borrowedNow > 0 ? borrowedNow : unfilled, asset)}
           confirm={goLabel}
           onClose={() => setAsking(false)}
           onConfirm={() => {
             const rows: Done['rows'] = [];
             if (filled > 0) {
-              rows.push({ label: 'Fixed rate', value: `${pct(option.rate)} a year` });
-              rows.push({ label: 'Repay', value: `${money(option.repay, asset)} by ${weekday(option.due)}` });
+              rows.push({ label: 'Fixed APR', value: pct(option.rate) });
+              rows.push({ label: unfilled > 0 ? 'Fixed part due' : 'Total due', value: money(option.repay, asset) });
+              rows.push({ label: 'Maturity', value: deadline(option.due) });
+              rows.push({ label: 'Grace deadline', value: deadline(graceEnd(option.due)) });
             }
-            if (unfilled > 0 && mode === 'variable') rows.push({ label: 'On Project 0', value: `${money(unfilled, asset)}, variable` });
+            if (unfilled > 0 && mode === 'variable') rows.push({ label: 'On Project 0', value: `${money(unfilled, asset)}, Variable APR` });
             if (unfilled > 0 && mode === 'offer') rows.push({ label: 'Offer waiting', value: `${money(unfilled, asset)} at up to ${pct(rateCap)}` });
-            rows.push({ label: 'Locked', value: money(lockedNow, market) });
+            rows.push({ label: 'Collateral locked', value: money(lockedNow, market) });
             setDoneInfo({
               title: getNow > 0 ? 'Borrowed' : 'Offer posted',
-              amount: money(getNow > 0 ? getNow : unfilled, asset),
-              text: getNow > 0 ? 'In your wallet now' : 'It waits for Vaults to lend it',
+              amount: money(borrowedNow > 0 ? borrowedNow : unfilled, asset),
+              text:
+                getNow > 0
+                  ? filled > 0
+                    ? `Received ${money(getNow, asset)} after a ${money(option.plan.fee, asset)} origination fee`
+                    : `Received ${money(getNow, asset)}`
+                  : 'It waits for Vaults to lend it',
               rows,
             });
             return act((st) => borrow(st, market, YOU, amount, collateral, { asset, due: option.due }, { mode, rateCap, expires }));
@@ -418,14 +446,37 @@ function NewLoan({ onDone }: { onDone: () => void }) {
           done={doneInfo}
           doneAction={{ label: 'See it in Dashboard', run: onDone }}
         >
-          {filled > 0 && <Line label={<><Glyph name="percent" size={15} /> Fixed rate</>} value={`${pct(option.rate)} a year`} tone="pos" />}
-          {filled > 0 && <Line label={<><Glyph name="calendar-clock" size={15} /> Repay by {weekday(option.due)}</>} value={money(option.repay, asset)} strong />}
-          {unfilled > 0 && mode === 'variable' && <Line label={<><Glyph name="trending-up" size={15} /> On Project 0</>} value={`${money(unfilled, asset)} at ${pct(p0.bank?.borrowRate ?? 0)}, variable`} />}
+          {filled > 0 && (
+            <>
+              <Line label={<><Glyph name="banknote" size={15} /> {unfilled > 0 ? 'Principal from Vaults' : 'Principal'}</>} value={money(filled, asset)} />
+              <Line label={<><Glyph name="percent" size={15} /> Origination fee</>} value={`−${money(option.plan.fee, asset)}`} />
+              <Line label={<><Glyph name="wallet" size={15} /> You receive</>} value={money(option.receive, asset)} strong />
+              <Line label={<><Glyph name="percent" size={15} /> Fixed APR</>} value={pct(option.rate)} tone="pos" />
+              <Line label={<><Glyph name="trending-up" size={15} /> Interest to maturity</>} value={money(option.interest, asset)} />
+              <Line label={<><Glyph name="coins" size={15} /> Total due at maturity</>} value={money(option.repay, asset)} strong />
+            </>
+          )}
+          {unfilled > 0 && mode === 'variable' && <Line label={<><Glyph name="trending-up" size={15} /> On Project 0</>} value={`${money(unfilled, asset)} at ${pct(p0.bank?.borrowRate ?? 0)} Variable APR`} />}
           {unfilled > 0 && mode === 'offer' && <Line label={<><Glyph name="hourglass" size={15} /> Offer</>} value={`${money(unfilled, asset)} at up to ${pct(rateCap)}`} />}
-          <Line label={<><Glyph name="lock" size={15} /> Locked</>} value={money(lockedNow, market)} />
-          <p className="dialog-note">
-            {filled > 0 ? 'One day late, and what you put up is sold to repay it.' : 'Cancel the offer any time from the Dashboard. What it locks comes back.'}
-          </p>
+          <Line label={<><Glyph name="lock" size={15} /> Collateral locked</>} value={money(lockedNow, market)} />
+          {filled > 0 ? (
+            <>
+              <Line label={<><Glyph name="calendar-clock" size={15} /> Maturity</>} value={deadline(option.due)} />
+              <Line label={<><Glyph name="clock" size={15} /> Grace deadline</>} value={deadline(graceEnd(option.due))} />
+              <p className="line-sub">
+                If the loan isn&apos;t repaid by then, a keeper sells only enough collateral to repay what is owed, plus a {feePct(s.fees.keeperFee)} keeper
+                fee and a {feePct(s.fees.resolutionFee)} resolution fee. The rest comes back to you.
+              </p>
+              <Line label={<><Glyph name="gauge" size={15} /> Liquidation LTV</>} value={ltvPct(option.liqLtv)} />
+              <p className="line-sub">
+                If debt ÷ collateral value reaches it at any time, a keeper sells only enough collateral to bring the loan back to its Maximum borrowing LTV
+                of {ltvPct(option.maxLtv)}, plus the same fees.
+              </p>
+              <p className="dialog-note">Repaying before maturity has an early repayment fee of {earlyShare} the interest left to maturity, paid to lenders.</p>
+            </>
+          ) : (
+            <p className="dialog-note">Cancel the offer any time from the Dashboard. The collateral it locks comes back.</p>
+          )}
         </Confirm>
       )}
     </section>
@@ -433,7 +484,7 @@ function NewLoan({ onDone }: { onDone: () => void }) {
 }
 
 /**
- * Shown only when you already owe Project 0 at a rate that moves: a slim prompt
+ * Shown only when you already owe Project 0 at a Variable APR: a slim prompt
  * at the top of Borrow. Fixing happens in the popup, so nothing on the page
  * moves while you choose.
  */
@@ -452,6 +503,9 @@ export function FixRate({ onDone, button }: { onDone: () => void; button?: boole
   const { loan, options } = open && kept.current ? kept.current : { loan: live!, options: liveOptions };
   const pick = options.find((o) => o.due === due) ?? options.find((o) => o.fixedCost < o.variableCost) ?? options[0];
   const saves = pick.variableCost - pick.fixedCost;
+  // Shown so that debt plus fee adds up to the new principal to the cent.
+  const cents = (n: number) => Math.round(n * 100) / 100;
+  const feeShown = loan.asset === 'USDC' ? cents(pick.principal) - cents(loan.debt) : pick.fee;
 
   return (
     <>
@@ -466,7 +520,7 @@ export function FixRate({ onDone, button }: { onDone: () => void; button?: boole
           <Glyph name="trending-up" size={18} />
         </span>
         <p className="fix-text">
-          You owe <strong>{money(loan.debt, loan.asset)}</strong> on Project 0 at <strong>{pct(loan.rate)}</strong>, a rate that changes every hour. <Hint tip="fix-rate" />
+          You owe <strong>{money(loan.debt, loan.asset)}</strong> on Project 0 at a <strong>{pct(loan.rate)}</strong> Variable APR, which can change. <Hint tip="fix-rate" />
         </p>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)}>
           <Glyph name="lock" size={15} /> Fix my rate
@@ -476,22 +530,25 @@ export function FixRate({ onDone, button }: { onDone: () => void; button?: boole
       {open && (
         <Confirm
           art="fix"
-          title="Fix your rate"
+          title="Fix my rate"
           big={
             <>
-              {pct(loan.rate)} <span className="muted">→</span> <span className="tone-pos">{pct(pick.rate)} fixed</span>
+              {pct(loan.rate)} <span className="muted">→</span> <span className="tone-pos">{pct(pick.rate)}</span> <span className="big-unit">Fixed APR</span>
             </>
           }
-          confirm={`Fix ${money(loan.debt, loan.asset)} at ${pct(pick.rate)}`}
+          confirm={`Fix at ${pct(pick.rate)}`}
           onClose={() => setOpen(false)}
           onConfirm={() => {
             setDoneInfo({
               title: 'Rate fixed',
               amount: pct(pick.rate),
-              text: `Until ${weekday(pick.due)}`,
+              text: `Fixed APR until ${weekday(pick.due)}`,
               rows: [
-                { label: 'Loan', value: money(loan.debt, loan.asset) },
-                { label: 'Was', value: `${pct(loan.rate)}, moving` },
+                { label: 'New principal', value: money(pick.principal, loan.asset) },
+                { label: 'Expected repayment', value: money(pick.repay, loan.asset) },
+                { label: 'Maturity', value: deadline(pick.due) },
+                { label: 'Collateral carried over', value: money(loan.collateral, loan.market) },
+                { label: 'Was', value: `${pct(loan.rate)} Variable APR` },
               ],
             });
             return act((st) => convert(st, loan.market, YOU, loan.debt, ANY_RATE, loan.collateral, pick.due));
@@ -500,9 +557,9 @@ export function FixRate({ onDone, button }: { onDone: () => void; button?: boole
           doneAction={{ label: 'See it in Dashboard', run: onDone }}
         >
           <p className="dialog-label">
-            <Glyph name="calendar-clock" size={15} /> Fixed until
+            <Glyph name="calendar-clock" size={15} /> Maturity
           </p>
-          <div className="choices choices-tight" role="radiogroup" aria-label="Fixed until">
+          <div className="choices choices-tight" role="radiogroup" aria-label="Maturity">
             {options.map((o) => (
               <button key={o.due} type="button" role="radio" aria-checked={o === pick} className="choice" onClick={() => setDue(o.due)}>
                 <span className="choice-label">{day(o.due)}</span>
@@ -510,18 +567,28 @@ export function FixRate({ onDone, button }: { onDone: () => void; button?: boole
               </button>
             ))}
           </div>
+          <Line label="Project 0 debt" value={money(loan.debt, loan.asset)} />
+          <Line label={<>Origination fee <Hint tip="fix-fee" /></>} value={`+${money(feeShown, loan.asset)}`} />
+          <Line label="New principal" value={money(pick.principal, loan.asset)} strong />
+          <Line label="Maturity" value={deadline(pick.due)} />
+          <Line label="Expected repayment" value={money(pick.repay, loan.asset)} strong />
+          <p className="line-sub">New principal plus {money(pick.interest, loan.asset)} interest to maturity.</p>
+          <Line label="Collateral carried over" value={money(loan.collateral, loan.market)} />
           <div className="compare">
             <div>
-              <span className="muted small">Fixed, until {day(pick.due)}</span>
+              <span className="muted small">Fixed, to {day(pick.due)}</span>
               <strong>{money(pick.fixedCost, loan.asset)}</strong>
+              <span className="muted small">Interest and the {money(feeShown, loan.asset)} fee</span>
             </div>
             <div>
-              <span className="muted small">Moving rate, same days</span>
+              <span className="muted small">Variable, same period</span>
               <strong>about {money(pick.variableCost, loan.asset)}</strong>
+              <span className="muted small">Interest if {pct(loan.rate)} holds</span>
             </div>
           </div>
           <p className="dialog-note">
-            {saves > 0 ? <>You save about {money(saves, loan.asset)}, and the rate can&apos;t rise.</> : <>A little more, for a rate that can&apos;t rise.</>} No need to pay the loan off first.
+            {saves > 0 ? <>Estimated saving: about {money(saves, loan.asset)}.</> : <>Fixing costs about {money(-saves, loan.asset)} more, for an APR that can&apos;t rise.</>}{' '}
+            It assumes the Variable APR stays at {pct(loan.rate)} for the same period. No need to repay the loan first.
           </p>
         </Confirm>
       )}
@@ -530,8 +597,8 @@ export function FixRate({ onDone, button }: { onDone: () => void; button?: boole
 }
 
 /**
- * The offer book for one repay date, after Jupiter's: each Credit Vault that
- * could lend, what it has free, its rate and limit, and how much of your
+ * The offer book for one maturity, after Jupiter's: each Credit Vault that
+ * could lend, what it has free, its Fixed APR and limit, and how much of your
  * amount it lends. Cheapest first, the way the loan fills.
  */
 function VaultSplit({ asset, market, due, plan, amount }: { asset: AssetId; market: MarketId; due: number; plan: TakePlan; amount: number }) {
@@ -557,8 +624,8 @@ function VaultSplit({ asset, market, due, plan, amount }: { asset: AssetId; mark
       <div className="vsplit-head" role="row">
         <span>Credit vault</span>
         <span>Free to lend <Hint tip="vs-free" /></span>
-        <span>Rate <Hint tip="vs-rate" /></span>
-        <span>Max LTV <Hint tip="vs-maxltv" /></span>
+        <span>Fixed APR <Hint tip="vs-rate" /></span>
+        <span>Max. borrowing LTV <Hint tip="vs-maxltv" /></span>
         <span>You take <Hint tip="vs-take" /></span>
       </div>
       {rows.map((r) => (
@@ -571,8 +638,8 @@ function VaultSplit({ asset, market, due, plan, amount }: { asset: AssetId; mark
             </span>
           </span>
           <span className="vsplit-num" data-label="Free">{money(r.free, asset, { cents: false })}</span>
-          <span className="vsplit-num" data-label="Rate">{pct(r.rate)}</span>
-          <span className="vsplit-num" data-label="Max LTV">{Math.round(r.maxLtv * 100)}%</span>
+          <span className="vsplit-num" data-label="Fixed APR">{pct(r.rate)}</span>
+          <span className="vsplit-num" data-label="Max. borrowing LTV">{ltvPct(r.maxLtv)}</span>
           <span className="vsplit-num vsplit-take" data-label="You take">
             {r.fill ? money(r.fill.amount, asset) : <span className="muted small">{r.why}</span>}
           </span>
@@ -580,7 +647,7 @@ function VaultSplit({ asset, market, due, plan, amount }: { asset: AssetId; mark
       ))}
       <p className="vsplit-foot">
         {used > 1
-          ? `Your ${money(amount, asset)} comes from ${used} Vaults, at ${pct(plan.avgBorrowerRate)} on average. All of it is due on ${weekday(due)}.`
+          ? `Your ${money(amount, asset)} comes from ${used} Vaults, at a ${pct(plan.avgBorrowerRate)} Fixed APR on average. All of it is due at maturity, ${weekday(due)}.`
           : `One Vault lends all of your ${money(amount, asset)}.`}
       </p>
     </div>

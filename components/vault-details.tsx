@@ -1,15 +1,20 @@
 'use client';
 
 import type { Vault } from '@/lib/sim/types.ts';
-import { vaultDetail } from '@/lib/views';
-import { day, dollarsShort, money, pct, weekday } from '@/lib/format';
+import { daysLeft, vaultDetail } from '@/lib/views';
+import { dollarsShort, money, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Coin, Hint, unit } from './ui';
 
+/** The short muted line that sits beside every Estimated lending APR. */
+export const APR_VARIES = 'Varies with utilization, loan income, idle yield and fees.';
+
+const ltvPct = (n: number) => `${Math.round(n * 100)}%`;
+
 /**
- * One Credit Vault's risk profile: how long it lends, what it earns and
+ * One Credit Vault's risk profile: its term and maturity, what it earns and
  * charges, how full it is, what it lends against and at what LTV, where its
- * waiting money sits, and who runs it.
+ * unused capital sits, who runs it, and how withdrawals are paid.
  */
 export function VaultDetails({ vault }: { vault: Vault }) {
   const { state: s } = useStore();
@@ -23,7 +28,7 @@ export function VaultDetails({ vault }: { vault: Vault }) {
           <span>
             <strong>{d.vault.name}</strong>
             <span className="muted">
-              {d.kind} · run by {d.curator}
+              {d.kind} · curator {d.curator}
             </span>
           </span>
         </span>
@@ -35,26 +40,28 @@ export function VaultDetails({ vault }: { vault: Vault }) {
 
       <dl className="vdetail-grid">
         <div>
-          <dt>Round <Hint tip="vd-round" /></dt>
+          <dt>Term <Hint tip="vd-round" /></dt>
           <dd>{d.termDays} days</dd>
-          <dd className="muted">ends {weekday(d.ends)}</dd>
+          <dd className="muted">
+            {daysLeft(d.ends, s.now)} · matures {weekday(d.ends)}
+          </dd>
         </div>
         <div>
           <dt>
-            Lenders earn <Hint tip="vd-lenders" />
+            Estimated lending APR <Hint tip="vd-lenders" />
           </dt>
           <dd className="tone-pos">{pct(d.lenderApr)}</dd>
-          <dd className="muted">a year</dd>
+          <dd className="muted">{APR_VARIES}</dd>
         </div>
         <div>
           <dt>
             Borrowers pay <Hint tip="vd-borrowers" />
           </dt>
-          <dd>{pct(d.borrowerApr)}</dd>
-          <dd className="muted">from, a year</dd>
+          <dd>from {pct(d.borrowerApr)}</dd>
+          <dd className="muted">Fixed APR</dd>
         </div>
         <div>
-          <dt>Lent out <Hint tip="vd-lent" /></dt>
+          <dt>Utilization <Hint tip="vd-lent" /></dt>
           <dd>{Math.round(d.lent * 100)}%</dd>
           <dd className="muted">{usd(d.lendable)} free</dd>
         </div>
@@ -71,27 +78,36 @@ export function VaultDetails({ vault }: { vault: Vault }) {
         </div>
         <div>
           <dt>
-            Max LTV <Hint tip="vd-ltv" />
+            Maximum borrowing LTV <Hint tip="vd-ltv" />
           </dt>
-          <dd>{Math.round(d.maxLtv * 100)}%</dd>
-          <dd className="muted">sold at {Math.round(d.liqLtv * 100)}%</dd>
+          <dd>{ltvPct(d.maxLtv)}</dd>
+          <dd className="muted">the most a new loan takes</dd>
         </div>
         <div>
-          <dt>Waiting money <Hint tip="vd-waiting" /></dt>
+          <dt>
+            Liquidation LTV <Hint tip="vd-liq" />
+          </dt>
+          <dd>{ltvPct(d.liqLtv)}</dd>
+          <dd className="muted">debt ÷ collateral value</dd>
+        </div>
+        <div>
+          <dt>Idle venue <Hint tip="vd-waiting" /></dt>
           <dd>{d.venue}</dd>
-          <dd className="muted">{d.venueRate > 0 ? `earns ${pct(d.venueRate)}` : 'earns nothing'}</dd>
+          <dd className="muted">{d.venueRate > 0 ? `unused capital earns ${pct(d.venueRate)}` : 'unused capital earns nothing'}</dd>
         </div>
         <div>
           <dt>Curator fee <Hint tip="vd-fee" /></dt>
           <dd>{d.curatorFee > 0 ? `${Math.round(d.curatorFee * 100)}%` : 'None'}</dd>
           <dd className="muted">of loan interest</dd>
         </div>
-        <div>
+        <div className="vdetail-wide">
           <dt>
-            Taking it out <Hint tip="vd-takeout" />
+            Withdrawals <Hint tip="vd-takeout" />
           </dt>
-          <dd>any time</dd>
-          <dd className="muted">paid by {day(d.paidBy)}</dd>
+          <dd>Request a withdrawal at any time.</dd>
+          <dd className="muted">
+            Estimated ready to withdraw by {weekday(d.paidBy)}, as loans are repaid or recovered and as liquidity frees up. You then Withdraw to wallet.
+          </dd>
         </div>
       </dl>
     </div>

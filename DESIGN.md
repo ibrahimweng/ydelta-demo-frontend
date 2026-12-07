@@ -14,12 +14,32 @@ This file sets how yDelta looks, reads and moves. The tokens named here live in 
 
 ## 2. Voice
 
-- Plain everyday words, short full sentences. "Put up", not "collateralize".
+- Short full sentences, with the exact financial term for each thing (see Terms). Never promise more than the protocol does: a lending return is an estimate, a withdrawal is a request.
 - Direct and precise. Do not over-explain.
-- Name actions with verbs: "Lend for the first time", "Repay", "Take it out".
+- Name actions with verbs: "Lend for the first time", "Repay", "Request withdrawal", "Withdraw to wallet".
 - After an action, say what happened and the number: "Lent $1,000.00. Earning about 4.00% a year."
 - Never "seamless", "unlock", "elevate". No exclamation marks. No em dashes. An empty value is an en dash: "–".
-- Money in the coin's own format (`$1,000.00`, `40 SOL`); rates as `4.00% a year`; dates as `Mon 30 Nov`, with `09:00` where the time matters, in the visitor's own time zone.
+- Money in the asset's own format (`$1,000.00`, `40 SOL`); rates as `4.00% APR`; dates as `Mon 30 Nov`, with `09:00` where the time matters, in the visitor's own time zone. Repayment deadlines also give UTC: `Thu 10 Dec, 13:00 (12:00 UTC)`.
+
+**Terms.** Use these words, in the app and on the landing page, in labels, help tips and sentences alike.
+
+| Say | Not |
+|---|---|
+| asset | coin |
+| collateral | what you put up |
+| unused capital | waiting money |
+| quoted rate (a borrower's quote) | price |
+| Estimated lending APR (what lenders earn; it varies) | rate, fixed rate, "earn a year" |
+| Fixed APR / Variable APR (a loan's rate) | fixed rate, rate that moves |
+| Supplied (all a lender has in a Vault) | Lent out |
+| Estimated monthly equivalent | a month, monthly payment |
+| Maximum borrowing LTV, Liquidation LTV | max LTV, sold at, sale LTV |
+| pricing spread (points over the reference rate) | margin |
+| Request withdrawal, then Withdraw to wallet; states Queued, Ready to withdraw, Withdrawn | Take it out, take it back any time |
+| maturity (round end) and grace deadline | due, one day late |
+| early repayment fee | no charge for repaying early |
+| Managed by you | Mine |
+| Cards / Table | Boxes / Rows |
 
 ## 3. Colour
 
@@ -112,7 +132,7 @@ States: hover steps the grey up one; press scales to 0.97; disabled 35% opacity;
 
 **Tables** (Aave's market table): 11px uppercase grey heads, 72px rows, a 32px coin, the name in white over its detail in grey, numbers in white over their dollar value in grey, the row action as a grey pill on the right.
 
-**Positions are tables, never stacks of cards.** What you lent and what you owe (Dashboard) are rows in one card: the coin and amount over the Vault, the rate over "a year", the date over "in N days", the status, and the action as a grey pill with an icon. Extra steps (taking some out) open inside the row. On phone each row shows the coin and action on top and its columns below, each with its small uppercase label.
+**Positions are tables, never stacks of cards.** What you lent and what you owe (Dashboard) are rows in one card: the asset and amount over the Vault, the rate over its Fixed or Variable badge, the maturity over "in N days", the status, and the actions as grey pills (View details, then Repay or Request withdrawal). Extra steps (requesting a withdrawal) open inside the row. On phone each row shows the asset on top, its columns below, each with its small uppercase label, and its actions in a row under them.
 
 **Stat tiles** (top of a Dashboard view): a card at least 112px tall, the grey label with its icon, then the figure at 24/500, then an optional grey line.
 
@@ -156,8 +176,10 @@ These follow the protocol repository (yDelta-main) and the original UI (yDelta-U
 
 - **Lend, "Select credit vault".** Each tile is one Credit Vault: its rate, its end date, and the total in it. The selected Vault's details sit in one card right under the tiles: round, what lenders earn, what borrowers pay, how much is lent out and free, what it lends against, max LTV and sale LTV (one pair per Vault, as in the program), where waiting money earns, the curator and fee, and when money taken out is paid.
 - **Borrow, "Credit vaults".** Under the repay dates, the offer book for the chosen date: every Vault whose round ends then, with what it has free, its rate and max LTV, and how much of your amount it lends. The amount fills from the cheapest first and splits across Vaults when one can't lend it all; every part is due on the same date, as in the program's matching. Vaults left out say why.
-- **Curate** (Pro). Create a Pool Vault for other lenders or a Private Vault for your own money. The curator fee is chosen once, at creation, and is at most 20%. Margin and LTV change at once for new loans; open loans keep theirs. There is no pause (that belongs to the protocol admin), and waiting money always sits in Project 0. A Pool Vault shows its lenders and the fee to collect.
+- **Curate** (Pro). Create a Pool Vault for other lenders or a Private Vault for your own money. The curator fee is chosen once, at creation, and is at most 20%. A change to the pricing spread or LTVs is proposed, then takes effect from the next round that starts at least 72 hours later; open loans keep theirs. There is no pause (that belongs to the protocol admin), and waiting money always sits in Project 0. A Pool Vault shows its lenders and the fee to collect.
 - **Fix my rate** is for borrowers only: it turns a variable Project 0 loan into a fixed loan from Credit Vaults (ConvertP2PoolToFixed), all or nothing, with the collateral moving across. The protocol has no one-step way to move variable lending into a Vault, so the app does not offer one.
+- **Repay.** Repaying before maturity adds an early repayment fee (demo rule: half the interest left to maturity, paid to lenders). The Repay popup shows principal, accrued interest, the fee and the total.
+- **Request withdrawal.** The most you can request is the exit value (principal only), shown next to the position value. A request is Queued, then Ready to withdraw, then Withdrawn once you Withdraw to wallet.
 - **Dashboard breakdown.** Clicking a position or an activity opens a drawer from the right: the figure, the facts, the one action (Repay, Fix my rate), the Credit Vault's details for lending, and that position's history.
 - **No Keeper tab.** Keeper jobs are permissionless and run on their own in the test.
 
@@ -179,7 +201,7 @@ These follow the protocol repository (yDelta-main) and the original UI (yDelta-U
 
 ## 16. Lists, offers and test tips
 
-- **Rows or boxes.** Every list of positions or Vaults has the same switch at its right (`LayoutToggle`, `useLayout`): Dashboard borrowing, lending and activity, All Vaults and Curate. Each list remembers its own choice. A box (`Box`) shows what it is, one figure, up to four facts, and its actions; clicking it opens the same breakdown as the row.
-- **All Vaults** filters to All or Mine.
+- **Table or cards.** Every list of positions or Vaults has the same switch at its right (`LayoutToggle`, `useLayout`): Dashboard borrowing, lending and activity, All Vaults and Curate. Each list remembers its own choice. A box (`Box`) shows what it is, one figure, up to four facts, and its actions; clicking it opens the same breakdown as the row.
+- **All Vaults** filters to All or Managed by you, and by asset, term and Pool or Private.
 - **Borrowing past what the Vaults hold** follows the live program's three outcomes for the rest: borrow it now on Project 0 at a variable rate (the default), post an offer (a rate cap with a − / + stepper, a live odds line, and an end), or take only what the Vaults have. Offers sit in Borrowing with Edit and Cancel.
 - **Test tips** sit bottom left, above the phone's button bar, and stay until closed. Only the newest is open; on a phone all start folded to one line. They offer the quickest next test step: speed up time (a slider that previews every screen live, and moves the test there on release), move a price, top up the wallet, jump to a due date or repay, pick a Vault or date with room, or lend into the Vault that fills your offer. Each shows once on its own, again when you open its position, and never during a walkthrough.

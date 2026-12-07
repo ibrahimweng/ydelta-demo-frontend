@@ -32,7 +32,14 @@ The figures come from yDelta's own protocol rules, not from made-up numbers. `li
 - `lib/sim/seed.ts` adds a test wallet called `you`, with $10,000 USDC, 40 SOL, 0.05 BTC and 20 JitoSOL, and a $2,500 variable-rate Project 0 loan to switch to fixed.
 - `lib/sim/engine.ts` leaves your loans for you to repay (before, it repaid every sample borrower's loan at the due date), and adds `createVault` and `takeFrom`, so you can make your own Vault and have a sample borrower take a loan from it. Sample lenders and a sample borrower (`lena`, `sade`, `gus`) have wallets for this.
 
-The engine prices each Vault at the Project 0 rate plus a margin that rises as more of the Vault is lent. Every loan in a Vault's round is due on the same date, there is one extra day to repay, and then what was put up is sold.
+The engine prices each Vault at the Project 0 rate plus a pricing spread that rises with utilization. Every loan in a Vault's round is due at the same maturity. A 24-hour grace period follows; after the grace deadline, a keeper sells only enough collateral to repay the loan plus fees.
+
+Two demo rules stand in until the protocol settles them, each in one place so it is easy to swap:
+
+- **Early repayment fee** (`EARLY_REPAY_SHARE` in `lib/sim/engine.ts`): repaying before maturity costs half the interest the repaid principal would still accrue up to maturity. It is paid to the Vault's lenders.
+- **Rule changes** (`proposeChange`, `changeAppliesAt`): a curator's change to the pricing spread or LTVs takes effect from the next round that starts at least 72 hours later. Open loans keep their terms.
+
+A withdrawal request is paid at the exit value: principal only. Interest borrowers have not paid yet stays with the remaining lenders, so the exit value can be a little below the position value.
 
 Each visitor's test is saved in their own browser. **Start over** on the Dashboard resets it.
 
@@ -47,7 +54,7 @@ Icons are from Beetle Glyphs (core set, ISC licence: `LICENSE-glyphs-core.txt`),
 | `components/app-home.tsx` | Top bar, tabs and test wallet |
 | `components/lend.tsx` | Lend: coin, length, amount, and what you get |
 | `components/borrow.tsx` | Borrow, and Fix my rate |
-| `components/money.tsx` | Dashboard: All (what needs you, collateral, lending, money on its way, activity), Borrowing, Lending, Activity. Plain words in Simple, market terms in Pro |
+| `components/money.tsx` | Dashboard: All (what needs you, collateral, supplied, withdrawals, activity), Borrowing, Lending, Activity. Totals count wallet, supplied, withdrawal balances and collateral once each, minus all debt, Project 0 included |
 | `components/roll.tsx` | Rolling digits for numbers that move with the clock |
 | `components/pro-explorer.tsx` | Landing page: the Pro roles, with the chosen one's detail beside the list |
 | `components/time.tsx` | The test clock: drag or step a day to look ahead, live figures, Go to move; the test-time bar |

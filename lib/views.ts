@@ -17,6 +17,7 @@ import {
   loanLtv,
   owedTotal,
   paidBy,
+  payoff,
   planTake,
   positionValue,
   principalOf,
@@ -56,7 +57,10 @@ export interface LendChoice {
   /** Room left before the Vault's deposit cap, in the asset. */
   room: number;
   deposited: number;
+  /** Where its unused capital earns (idle venue): a Project 0 bank, or Parked. */
   venue: string;
+  /** Who curates it, as the app names wallets. */
+  curator: string;
   /** Can take money now. */
   open: boolean;
 }
@@ -67,13 +71,16 @@ export function lendChoices(s: State, asset: AssetId): { termDays: number; optio
   const byTerm = new Map<number, LendChoice[]>();
   for (const v of vaults) {
     const room = Math.max(0, v.settings.depositCap - principalOf(v));
+    // An empty Vault has no loans yet: a first deposit earns the idle APR until a borrower takes it.
+    const y = vaultYield(s, v);
     const choice: LendChoice = {
       vault: v,
-      apr: blendedApr(s, v),
+      apr: y.netApr ?? y.idleApr,
       ends: v.maturity,
       room,
       deposited: principalOf(v),
-      venue: bankOf(s, v).venue,
+      venue: v.idleVenue === 'cash' ? 'Parked' : bankOf(s, v).venue,
+      curator: nameOf(v.curator),
       open: room > 0,
     };
     byTerm.set(v.termDays, [...(byTerm.get(v.termDays) ?? []), choice]);
@@ -90,6 +97,14 @@ export function earnedBy(s: State, v: Vault, amount: number): number {
 
 /** The latest a withdrawal asked for now is paid. */
 export const paidByIfAskedNow = (s: State, v: Vault) => paidBy(v, s.now);
+
+/** What is left of a term: "18 days left", "1 day left", "Less than a day left". A Vault joined partway through has fewer days than its term. */
+export function daysLeft(t: number, now: number): string {
+  const d = Math.round((t - now) / DAY);
+  if (d >= 2) return `${d} days left`;
+  if (d === 1) return '1 day left';
+  return t > now ? 'Less than a day left' : 'Matured';
+}
 
 // ─── Borrow ─────────────────────────────────────────────────────────────
 
@@ -176,8 +191,19 @@ export function salePrice(s: State, asset: AssetId, owed: number, collateral: nu
 
 export interface FixOption {
   due: number;
+  /** The Fixed APR, averaged over the Vaults that lend it. */
   rate: number;
+  /** The new loan's principal: the Project 0 debt plus the origination fee, as convert opens it. */
+  principal: number;
+  /** The origination fee, added to the principal. */
+  fee: number;
+  /** Interest on the new principal to maturity. */
+  interest: number;
+  /** What is due at maturity: the new principal plus interest. */
+  repay: number;
+  /** The fixed loan's cost to maturity: interest plus the origination fee. */
   fixedCost: number;
+  /** Interest on the debt over the same days, if the Variable APR stays where it is now. */
   variableCost: number;
 }
 
@@ -199,10 +225,16 @@ export function fixOptions(s: State): FixOption[] {
     const plan = planTake(s, loan.market, YOU, principal, ANY_RATE, loan.collateral, { asset: loan.asset, due });
     if (plan.unfilled > principal * 1e-9) continue;
     const t = (due - s.now) / YEAR;
+    const interest = principal * plan.avgBorrowerRate * t;
+    const fee = principal - loan.debt;
     out.push({
       due,
       rate: plan.avgBorrowerRate,
-      fixedCost: principal * plan.avgBorrowerRate * t + (principal - loan.debt),
+      principal,
+      fee,
+      interest,
+      repay: principal + interest,
+      fixedCost: interest + fee,
       variableCost: loan.debt * loan.rate * t,
     });
   }
@@ -230,6 +262,10 @@ export interface Deposit {
   asset: AssetId;
   value: number;
   apr: number;
+  /** What a withdrawal request can take out now: principal only, as interest not yet paid by borrowers stays in. */
+  exit: number;
+  /** The share of the Vault lent to borrowers (deployed) and the share waiting for borrowers (unused capital). */
+  deployed: number;
   /** Already asked to take out, and when it is paid at the latest. */
   leaving: number;
   leavingBy: number | null;
@@ -247,6 +283,8 @@ export function deposits(s: State): Deposit[] {
         asset: assetOf(s, v),
         value: positionValue(s, v, YOU),
         apr: blendedApr(s, v),
+        exit: Math.max(0, v.seats[YOU].shares - queuedShares(v, YOU)) * realizedPerShare(v),
+        deployed: principalOf(v) > 0 ? v.lent / principalOf(v) : 0,
         leaving: queuedShares(v, YOU) * realizedPerShare(v),
         leavingBy: mine.length ? Math.max(...mine.map((q) => q.payBy)) : null,
         ready: v.seats[YOU].withdrawable,
@@ -259,6 +297,8 @@ export interface MyLoan {
   vault: Vault;
   asset: AssetId;
   owed: number;
+  /** What closing the loan now takes, early repayment fee included. */
+  payoff: { principal: number; interest: number; fees: number; early: number; total: number };
   ltv: number;
   /** Repay by this, or what you put up is sold. */
   lastDay: number;
@@ -275,6 +315,7 @@ export function myLoans(s: State): MyLoan[] {
         vault: v,
         asset: assetOf(s, v),
         owed: owedTotal(l, s.now),
+        payoff: payoff(l, s.now),
         ltv: loanLtv(s, l),
         lastDay: graceEnd(l.due),
         overdue: s.now >= l.due,
@@ -308,15 +349,21 @@ export { cutoffAt, DAY };
 export interface VaultRow {
   vault: Vault;
   asset: AssetId;
+  /** The idle venue's name: Native, Kamino, JupLend or Parked. */
   venue: string;
-  /** What a lender earns now, all in. */
+  /** Estimated lending APR: what lenders earn now, net and blended. 0 when the Vault is empty; see `y.netApr`. */
   apr: number;
-  /** What the next borrower pays. */
+  /** New-loan APR: what the next borrower pays. */
   borrowRate: number;
+  /** Utilization. */
   lent: number;
+  /** Total supplied. */
   deposits: number;
   open: boolean;
+  /** Managed by you. */
   mine: boolean;
+  /** Every rate of this Vault, from the one calculation. */
+  y: VaultYield;
 }
 
 /**
@@ -328,11 +375,17 @@ export function shownLent(s: State, v: Vault): number {
   return principalOf(v) > 1e-9 ? lentShare(s, v) : 0;
 }
 
+/**
+ * Gross loan APR: what the next loan pays this Vault's lenders, before the
+ * curator fee. It is a loan quote, not what lenders earn; that is
+ * `vaultYield(s, v).netApr`, the Estimated lending APR.
+ */
 export function shownLenderRate(s: State, v: Vault): number {
   if (principalOf(v) > 1e-9) return lenderQuote(s, v);
   return bankOf(s, v).rate + (v.settings.curve[0]?.spread ?? 0);
 }
 
+/** New-loan APR: what the next borrower pays (the indicative quoted rate). */
 export function shownBorrowRate(s: State, v: Vault): number {
   if (principalOf(v) > 1e-9) return borrowerQuote(s, v);
   return bankOf(s, v).rate + (v.settings.curve[0]?.spread ?? 0) + s.fees.protocolSpread;
@@ -343,13 +396,14 @@ export function allVaults(s: State): VaultRow[] {
     .map((v) => ({
       vault: v,
       asset: assetOf(s, v),
-      venue: v.idleVenue === 'cash' ? 'Parked' : bankOf(s, v).venue,
+      venue: venueOf(s, v).name,
       apr: blendedApr(s, v),
       borrowRate: shownBorrowRate(s, v),
       lent: shownLent(s, v),
       deposits: principalOf(v),
       open: v.kind === 'pool' && v.access === 'open',
       mine: v.curator === YOU,
+      y: vaultYield(s, v),
     }))
     .sort((a, b) => LOAN_ASSETS.indexOf(a.asset) - LOAN_ASSETS.indexOf(b.asset) || a.vault.termDays - b.vault.termDays || b.deposits - a.deposits);
 }
@@ -375,6 +429,12 @@ export interface VaultDetail {
   curatorFee: number;
   paidBy: number;
   loans: number;
+  /** Every rate of this Vault, from the one calculation. */
+  y: VaultYield;
+  /** The idle venue, described. */
+  place: Venue;
+  /** Each accepted collateral with its Maximum borrowing LTV and Liquidation LTV. */
+  rules: { market: MarketId; maxLtv: number; liqLtv: number }[];
 }
 
 export function vaultDetail(s: State, v: Vault): VaultDetail {
@@ -382,6 +442,9 @@ export function vaultDetail(s: State, v: Vault): VaultDetail {
   const first = markets.length ? v.settings.markets[markets[0]]! : { maxLtv: 0, liqLtv: 0 };
   const bank = bankOf(s, v);
   return {
+    y: vaultYield(s, v),
+    place: venueOf(s, v),
+    rules: markets.map((m) => ({ market: m, maxLtv: v.settings.markets[m]!.maxLtv, liqLtv: v.settings.markets[m]!.liqLtv })),
     vault: v,
     asset: assetOf(s, v),
     kind: v.kind === 'pool' ? 'Pool Vault' : 'Private Vault',
@@ -407,14 +470,20 @@ export function vaultDetail(s: State, v: Vault): VaultDetail {
 export interface MyVault {
   vault: Vault;
   asset: AssetId;
+  /** Total supplied. */
   deposits: number;
   mineIn: number;
+  /** Utilization. */
   lent: number;
+  /** Gross loan APR: what the next loan pays lenders, before the curator fee. Not what lenders earn: see `y.netApr`. */
   lenderRate: number;
+  /** New-loan APR. */
   borrowRate: number;
   loans: number;
   feeToCollect: number;
   lenders: number;
+  /** Every rate of this Vault, from the one calculation. */
+  y: VaultYield;
 }
 
 export function myVaults(s: State): MyVault[] {
@@ -431,19 +500,139 @@ export function myVaults(s: State): MyVault[] {
       loans: openLoans(s, v.id).length,
       feeToCollect: v.curatorFeeAccrued,
       lenders: Object.values(v.seats).filter((x) => x.shares > 1e-9).length,
+      y: vaultYield(s, v),
     }));
 }
 
-/** The three ways to price a new Vault, from careful to bold. Margins in points over the Project 0 rate. */
+/**
+ * The three pricing spread curves a curator picks from. Each is points over the
+ * reference rate (the idle venue's lending rate), rising with utilization. A
+ * loan's rate is fixed when it opens, from the curve at that moment.
+ */
 export const PRICING: { id: 'low' | 'mid' | 'high'; label: string; hint: string; curve: CurvePoint[] }[] = [
-  { id: 'low', label: 'Low margin', hint: 'Cheaper for borrowers, so it lends out faster.', curve: [ { share: 0, spread: 0.003 }, { share: 0.8, spread: 0.008 }, { share: 1, spread: 0.015 } ] },
-  { id: 'mid', label: 'Middle', hint: 'A balance of speed and rate.', curve: [ { share: 0, spread: 0.006 }, { share: 0.8, spread: 0.015 }, { share: 1, spread: 0.03 } ] },
-  { id: 'high', label: 'High margin', hint: 'You earn more on each loan, but it may lend out slower.', curve: [ { share: 0, spread: 0.012 }, { share: 0.8, spread: 0.025 }, { share: 1, spread: 0.045 } ] },
+  { id: 'low', label: 'Low', hint: 'Cheaper for borrowers, so it may lend out faster.', curve: [ { share: 0, spread: 0.003 }, { share: 0.8, spread: 0.008 }, { share: 1, spread: 0.015 } ] },
+  { id: 'mid', label: 'Middle', hint: 'A balance of utilization and rate.', curve: [ { share: 0, spread: 0.006 }, { share: 0.8, spread: 0.015 }, { share: 1, spread: 0.03 } ] },
+  { id: 'high', label: 'High', hint: 'More on each loan, but it may lend out slower.', curve: [ { share: 0, spread: 0.012 }, { share: 0.8, spread: 0.025 }, { share: 1, spread: 0.045 } ] },
 ];
 
-/** How much of what is put up a Vault lends, and when it is sold. */
+/** The three collateral settings: Maximum borrowing LTV, and the Liquidation LTV above it. */
 export const LIMITS: { id: 'careful' | 'standard' | 'bold'; label: string; terms: MarketTerms }[] = [
-  { id: 'careful', label: 'Careful · 50%', terms: { maxLtv: 0.5, liqLtv: 0.62, exposureCap: 1 } },
-  { id: 'standard', label: 'Standard · 65%', terms: { maxLtv: 0.65, liqLtv: 0.77, exposureCap: 1 } },
-  { id: 'bold', label: 'Bold · 75%', terms: { maxLtv: 0.75, liqLtv: 0.85, exposureCap: 1 } },
+  { id: 'careful', label: 'Careful', terms: { maxLtv: 0.5, liqLtv: 0.62, exposureCap: 1 } },
+  { id: 'standard', label: 'Standard', terms: { maxLtv: 0.65, liqLtv: 0.77, exposureCap: 1 } },
+  { id: 'bold', label: 'Bold', terms: { maxLtv: 0.75, liqLtv: 0.85, exposureCap: 1 } },
 ];
+
+// ─── One Vault's rates, the same on every screen ────────────────────────
+
+import type { Bank, VaultSettings } from './sim/types.ts';
+
+/**
+ * A Vault's rates, kept apart so no screen mixes a loan quote with what
+ * lenders earn: what unused capital earns, what the next loan pays lenders
+ * (gross), what the next borrower pays, and the Estimated lending APR (net,
+ * blended). An empty Vault has no Estimated lending APR: it has no capital yet.
+ */
+export interface VaultYield {
+  /** No capital yet: no return to estimate, and nothing to lend. */
+  empty: boolean;
+  /** Idle APR: what unused capital earns at the idle venue now. 0 when Parked. */
+  idleApr: number;
+  /** Gross loan APR: what the next loan pays lenders, before the curator fee. */
+  loanApr: number;
+  /** New-loan APR: what the next borrower pays (the indicative quoted rate). */
+  newLoanApr: number;
+  /** Estimated lending APR: loan interest after the curator fee, blended with the idle APR. Null when empty. */
+  netApr: number | null;
+  /** Utilization: the share of capital lent now. */
+  utilization: number;
+  /** Available liquidity: what can be lent now, in the asset. */
+  available: number;
+  /** No borrowing liquidity: a borrower can't take a loan here now. Lending into it may still be open. */
+  noLiquidity: boolean;
+}
+
+export function vaultYield(s: State, v: Vault): VaultYield {
+  const p = principalOf(v);
+  const empty = p * s.prices[assetOf(s, v)] < 0.005;
+  const available = lendable(v);
+  return {
+    empty,
+    idleApr: v.idleVenue === 'cash' ? 0 : bankOf(s, v).rate,
+    loanApr: shownLenderRate(s, v),
+    newLoanApr: shownBorrowRate(s, v),
+    netApr: empty ? null : blendedApr(s, v),
+    utilization: shownLent(s, v),
+    available,
+    noLiquidity: empty || available <= p * 1e-6,
+  };
+}
+
+/** Where a Vault's unused capital sits. Project 0 (Native), Kamino and JupLend are live integrations; Parked is cash with no idle yield. */
+export interface Venue {
+  /** Native, Kamino, JupLend or Parked. */
+  name: string;
+  /** One short line on what it is. */
+  about: string;
+  live: boolean;
+  /** Idle APR. */
+  apr: number;
+}
+
+export function venueOfBank(b: Bank): Venue {
+  const about = b.venue === 'Native' ? 'Project 0' : `${b.venue} through Project 0`;
+  return { name: b.venue, about, live: true, apr: b.rate };
+}
+
+export function venueOf(s: State, v: Vault): Venue {
+  if (v.idleVenue === 'cash') return { name: 'Parked', about: 'Held as cash, no idle yield', live: false, apr: 0 };
+  return venueOfBank(bankOf(s, v));
+}
+
+/** Points over the reference rate: "+0.60 pts". */
+export const pts = (spread: number) => `+${(spread * 100).toFixed(2)} pts`;
+
+/** A pricing spread curve in words: "+0.60 pts at 0% → +3.00 pts at 100% utilization". */
+export function spreadText(curve: CurvePoint[], short = false): string {
+  const a = curve[0];
+  const b = curve[curve.length - 1];
+  if (!a || !b) return '–';
+  return `${pts(a.spread)} at ${Math.round(a.share * 100)}% → ${pts(b.spread)} at ${Math.round(b.share * 100)}%${short ? '' : ' utilization'}`;
+}
+
+/** A pricing spread curve's range, short: "+0.60 → +3.00 pts", from 0% to 100% utilization. */
+export function spreadRange(curve: CurvePoint[]): string {
+  const a = curve[0];
+  const b = curve[curve.length - 1];
+  if (!a || !b) return '–';
+  return `${pts(a.spread).replace(' pts', '')} → ${pts(b.spread)}`;
+}
+
+const sameCurve = (a: CurvePoint[], b: CurvePoint[]) => a.length === b.length && a.every((p, i) => Math.abs(p.share - b[i].share) < 1e-9 && Math.abs(p.spread - b[i].spread) < 1e-9);
+
+/** The preset a curve or LTV pair matches, if any. */
+export const pricingOf = (curve: CurvePoint[]) => PRICING.find((p) => sameCurve(p.curve, curve));
+export const limitOf = (t: Pick<MarketTerms, 'maxLtv' | 'liqLtv'> | undefined) =>
+  t ? LIMITS.find((l) => Math.abs(l.terms.maxLtv - t.maxLtv) < 1e-9 && Math.abs(l.terms.liqLtv - t.liqLtv) < 1e-9) : undefined;
+
+const ltvPct = (x: number) => `${Math.round(x * 100)}%`;
+
+/** What a proposed change moves, as rows of label, now and proposed. Only what differs. */
+export function changeRows(now: VaultSettings, next: VaultSettings): { label: string; now: string; next: string }[] {
+  const rows: { label: string; now: string; next: string }[] = [];
+  // "Middle, +0.60 to +3.00 pts": a preset name and its range, with no arrow, so "now → next" reads once.
+  const spread = (c: CurvePoint[]) => `${pricingOf(c)?.label ?? 'Custom'}, ${spreadRange(c).replace(' → ', ' to ')}`;
+  if (!sameCurve(now.curve, next.curve)) rows.push({ label: 'Pricing spread', now: spread(now.curve), next: spread(next.curve) });
+  const markets = [...new Set([...Object.keys(now.markets), ...Object.keys(next.markets)])] as MarketId[];
+  const one = (k: 'maxLtv' | 'liqLtv') => {
+    const a = markets.map((m) => now.markets[m]?.[k]);
+    const b = markets.map((m) => next.markets[m]?.[k]);
+    if (a.every((x, i) => x === b[i])) return null;
+    const show = (xs: (number | undefined)[]) => [...new Set(xs.filter((x): x is number => x !== undefined).map(ltvPct))].join(', ') || '–';
+    return { now: show(a), next: show(b) };
+  };
+  const max = one('maxLtv');
+  if (max) rows.push({ label: 'Maximum borrowing LTV', ...max });
+  const liq = one('liqLtv');
+  if (liq) rows.push({ label: 'Liquidation LTV', ...liq });
+  return rows;
+}

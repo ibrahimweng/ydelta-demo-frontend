@@ -2,9 +2,15 @@ import type { Metadata, Viewport } from 'next';
 import '@fontsource-variable/inter';
 import './globals.css';
 
+const TITLE = 'yDelta Demo | Fixed-rate credit on Solana';
+const DESCRIPTION =
+  'Borrow against supported assets at a rate fixed for the loan term, or choose a lending Vault that fits your strategy. Unused capital can keep earning between loans.';
+
 export const metadata: Metadata = {
-  title: 'yDelta · Fixed rates for on-chain lending',
-  description: 'yDelta adds fixed-rate Vaults on top of a lending market. Built on Project 0, on Solana.',
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: 'yDelta', type: 'website' },
+  twitter: { card: 'summary', title: TITLE, description: DESCRIPTION },
 };
 
 export const viewport: Viewport = {

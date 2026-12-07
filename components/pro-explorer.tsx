@@ -18,36 +18,36 @@ interface Role {
 const ROLES: Role[] = [
   {
     id: 'vaults',
-    name: 'Vaults',
+    name: 'Lend in a pool',
     line: 'Where every rate comes from.',
-    what: 'A Vault holds lenders’ money for one coin and one length of time. Its rate rises as more of it is lent out.',
+    what: 'A Vault holds lenders’ capital in one asset for one term. New quotes rise with utilization. Once accepted, a loan’s rate is fixed for its current term.',
     facts: [
-      ['Rate', 'Base rate + margin'],
-      ['Every loan due', 'At the round’s end'],
+      ['Quoted rate', 'Reference rate + pricing spread'],
+      ['Every loan matures', 'At the term’s end'],
     ],
     href: '/app?tab=vaults',
     cta: 'See all Vaults',
   },
   {
     id: 'private',
-    name: 'Private lenders',
-    line: 'Lend your own money, on your own rules.',
-    what: 'Create a Vault only you put money into. Pick the coin, how long, your margin and what borrowers can put up.',
+    name: 'Manage private capital',
+    line: 'Lend your own capital, with rules you set.',
+    what: 'Create a Vault that only you supply. Pick the asset, the term, your pricing spread and the collateral borrowers can use.',
     facts: [
       ['Who lends', 'Only you'],
-      ['Rules', 'Change any time'],
+      ['Rules', 'Changes take effect from a new term with 72 hours’ notice'],
     ],
     href: '/app?tab=mine',
     cta: 'Create a Vault',
   },
   {
     id: 'curator',
-    name: 'Curators',
+    name: 'Curate a Vault',
     line: 'Run a Vault for other lenders and earn a fee.',
     what: 'Open your Vault to anyone. Lenders bring the money, you set the rules, and a share of the interest comes back to you.',
     facts: [
       ['Your fee', 'Up to 20%, set once'],
-      ['Rule changes', 'Apply to new loans'],
+      ['Rule changes', 'Changes take effect from a new term with 72 hours’ notice'],
     ],
     href: '/app?tab=mine',
     cta: 'Start a Pool Vault',
@@ -75,7 +75,7 @@ export function ProExplorer() {
 
   return (
     <div className="roles">
-      <div className="roles-names" role="tablist" aria-label="Pro roles" aria-orientation="vertical" onKeyDown={onKey}>
+      <div className="roles-names" role="tablist" aria-label="Lending Vaults" aria-orientation="vertical" onKeyDown={onKey}>
         {ROLES.map((r, i) => (
           <button
             key={r.id}

@@ -4,12 +4,12 @@ const CARDS = [
   {
     kind: 'borrow' as const,
     title: 'If you borrow',
-    text: 'Repay by the due date. After one extra day, what you put up is sold to repay the loan. It’s also sold if its value falls too far.',
+    text: 'Repay by maturity. Past the grace deadline or the Liquidation LTV, enough collateral is sold to repay the loan. Repaying early has a fee. Renewals are repriced and can add fees.',
   },
   {
     kind: 'lend' as const,
     title: 'If you lend',
-    text: 'Your money is out on loans until they’re repaid. When you ask for it back, you’ll see the latest date you’ll get it.',
+    text: 'The return is an estimate. Withdrawals may queue, and you get your share’s realized value at exit. Uncollected interest stays with the remaining lenders. You can lose principal.',
   },
 ];
 
@@ -17,7 +17,7 @@ const CARDS = [
  * After Inception Labs: two big cards, each with one thing drawn in fine
  * lines (an hourglass for borrowing, a Vault for lending). They rest still.
  * Point at one (or focus it) and it takes on its colour, its lines start to
- * move softly, and its rule appears. On touch screens the rule is shown.
+ * move softly, and its rules appear. On touch screens the rules are shown.
  */
 export function KnowCards() {
   return (

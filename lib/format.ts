@@ -53,6 +53,17 @@ export function moment(t: number): string {
   return `${weekday(t)}, ${clock(t)}`;
 }
 
+/** "12:00 UTC" */
+export function utcClock(t: number): string {
+  const d = new Date(t);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
+}
+
+/** A repayment deadline, in local time and UTC: "Thu 10 Dec, 13:00 (12:00 UTC)". */
+export function deadline(t: number): string {
+  return `${moment(t)} (${utcClock(t)})`;
+}
+
 /** How far the test clock is ahead of real time: "5 days ahead of today", "3 hours ahead of real time". */
 export function aheadText(ms: number): string {
   if (ms >= DAY - HOUR / 2) {

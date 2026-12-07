@@ -408,15 +408,16 @@ export function ToastView() {
   );
 }
 
-/** A small "?" that shows one plain sentence. */
 /**
  * A ? beside a heading, label or column. Hover to read; click (or tap) to
  * keep it open. The text comes from lib/hints.ts by key, or from children.
  * "Read more" opens the matching docs section once DOCS_URL is set.
+ * It is read out as "About {label}": the `label` prop, else the tip's own label.
  */
-export function Hint({ tip, children }: { tip?: string; children?: React.ReactNode }) {
+export function Hint({ tip, label, children }: { tip?: string; label?: string; children?: React.ReactNode }) {
   const h = tip ? HINTS[tip] : undefined;
   const text = h?.text ?? children;
+  const name = label ?? h?.label;
   const more = h ? docLink(h.doc) : null;
   const btn = useRef<HTMLSpanElement>(null);
   const card = useRef<HTMLSpanElement>(null);
@@ -469,7 +470,7 @@ export function Hint({ tip, children }: { tip?: string; children?: React.ReactNo
         className={`hint${open ? ' is-open' : ''}`}
         role="button"
         tabIndex={0}
-        aria-label="What is this?"
+        aria-label={name ? `About ${name}` : 'About this figure'}
         aria-expanded={open}
         onMouseEnter={enter}
         onMouseLeave={out}
@@ -515,7 +516,7 @@ export function Hint({ tip, children }: { tip?: string; children?: React.ReactNo
   );
 }
 
-// ─── Rows or boxes ──────────────────────────────────────────────────────
+// ─── Table or cards ─────────────────────────────────────────────────────
 
 export type Layout = 'grid' | 'list';
 
@@ -539,11 +540,11 @@ export function useLayout(key: string, start: Layout = 'list'): [Layout, (l: Lay
   ];
 }
 
-/** The switch between boxes and rows, after Aave's. */
+/** The switch between Cards and Table, after Aave's. */
 export function LayoutToggle({ value, onChange }: { value: Layout; onChange: (l: Layout) => void }) {
   return (
     <div className="layout-toggle" role="radiogroup" aria-label="Show as">
-      <button type="button" role="radio" aria-checked={value === 'grid'} aria-label="Boxes" onClick={() => onChange('grid')}>
+      <button type="button" role="radio" aria-checked={value === 'grid'} aria-label="Cards" title="Cards" onClick={() => onChange('grid')}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
           <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
           <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
@@ -551,7 +552,7 @@ export function LayoutToggle({ value, onChange }: { value: Layout; onChange: (l:
           <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
         </svg>
       </button>
-      <button type="button" role="radio" aria-checked={value === 'list'} aria-label="Rows" onClick={() => onChange('list')}>
+      <button type="button" role="radio" aria-checked={value === 'list'} aria-label="Table" title="Table" onClick={() => onChange('list')}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <rect x="3.5" y="4" width="5" height="5" rx="1.5" />
           <rect x="3.5" y="15" width="5" height="5" rx="1.5" />

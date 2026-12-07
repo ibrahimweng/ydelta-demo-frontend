@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { AssetId, Offer, State } from "@/lib/sim/types.ts";
-import { cancelOffer, repay, requestWithdraw, updateOffer, withdrawBalance } from "@/lib/sim/engine.ts";
+import { bankById, cancelOffer, lendable, payoff, repay, requestWithdraw, updateOffer, withdrawBalance } from "@/lib/sim/engine.ts";
 import { DAY } from "@/lib/sim/rates.ts";
 import {
   YOU,
@@ -21,6 +21,7 @@ import type { GlyphName } from "@/lib/glyphs";
 import {
   day,
   dayTime,
+  deadline,
   inDays,
   money,
   moment,
@@ -40,74 +41,84 @@ type View = "all" | "borrowing" | "lending" | "activity";
 /** The same figure, said two ways: plain words in Simple, market terms in Pro. */
 const WORDS = {
   total: ["Yours in total", "Net equity"],
-  totalHint: [
-    "Your wallet, plus what you lent, minus what you owe.",
-    "Wallet + lending positions − debt, at today’s prices.",
-  ],
-  lent: ["Lent out", "Lending positions"],
+  lent: ["Supplied", "Supplied"],
   owe: ["You owe", "Debt"],
-  putUp: ["Locked for loans", "Collateral value"],
+  putUp: ["Collateral", "Collateral value"],
   wallet: ["In your wallet", "Wallet"],
-  collateral: ["What you put up", "Collateral"],
-  lentList: ["What you lent", "Lending positions"],
-  coming: ["On its way to you", "Escrow and withdrawals"],
-  avgRate: ["You pay a year", "Avg. borrow APR"],
-  avgEarn: ["You earn a year", "Avg. supply APY"],
-  next: ["Next due", "Next maturity"],
+  collateral: ["Collateral", "Collateral"],
+  lentList: ["Supplied", "Lending positions"],
+  coming: ["Withdrawals", "Withdrawals"],
+  avgRate: ["Average borrow APR", "Avg. borrow APR"],
+  avgEarn: ["Estimated lending APR", "Est. lending APR"],
+  next: ["Next maturity", "Next maturity"],
 } as const;
 
 type Word = keyof typeof WORDS;
 
+/**
+ * Every figure on the Dashboard, in dollars at today's prices. Each thing you own is counted once:
+ * wallet, supplied positions, withdrawal balances and collateral (yDelta loans, offers and the
+ * Project 0 account). All debt, yDelta and Project 0, is subtracted.
+ */
 function sums(s: State) {
   const deps = deposits(s);
   const loans = myLoans(s);
-  const lent = deps.reduce(
-    (a, d) => a + (d.value + d.ready) * s.prices[d.asset],
-    0,
-  );
-  const owed = loans.reduce((a, l) => a + l.owed * s.prices[l.asset], 0);
-  const putUp = loans.reduce(
-    (a, l) => a + l.loan.collateral * s.prices[l.loan.market],
-    0,
-  );
+  const p0 = s.p0Accounts[YOU];
+  const p0Debt = p0 ? p0.debt * s.prices[bankAsset(s, p0.bankId)] : 0;
+  const p0Coll = p0 ? Object.entries(p0.collateral).reduce((a, [m, n]) => a + (n ?? 0) * s.prices[m as AssetId], 0) : 0;
+  const offerColl = myOffers(s).reduce((a, o) => a + o.collateral * s.prices[o.market], 0);
+  const supplied = deps.reduce((a, d) => a + d.value * s.prices[d.asset], 0);
+  const deployed = deps.reduce((a, d) => a + d.value * d.deployed * s.prices[d.asset], 0);
+  const ready = deps.reduce((a, d) => a + d.ready * s.prices[d.asset], 0);
+  const lent = supplied + ready;
+  const owed = loans.reduce((a, l) => a + l.owed * s.prices[l.asset], 0) + p0Debt;
+  const putUp = loans.reduce((a, l) => a + l.loan.collateral * s.prices[l.loan.market], 0) + p0Coll + offerColl;
   const wallet = walletDollars(s);
-  const earnYear = deps.reduce(
-    (a, d) => a + d.value * s.prices[d.asset] * d.apr,
-    0,
-  );
-  const payYear = loans.reduce(
-    (a, l) => a + l.owed * s.prices[l.asset] * l.loan.borrowerRate,
-    0,
-  );
-  const total = wallet + lent - owed;
+  const earnYear = deps.reduce((a, d) => a + d.value * s.prices[d.asset] * d.apr, 0);
+  const p0Rate = p0 && p0.debt > 0 ? bankById(s, p0.bankId).borrowRate : 0;
+  const payYear = loans.reduce((a, l) => a + l.owed * s.prices[l.asset] * l.loan.borrowerRate, 0) + p0Debt * p0Rate;
+  const total = wallet + lent + putUp - owed;
   return {
     deps,
     loans,
     lent,
+    supplied,
+    deployed,
     owed,
+    p0Debt,
+    p0Coll,
     putUp,
     wallet,
     total,
+    earnYear,
     earnMonth: (earnYear - payYear) / 12,
-    netApy:
-      lent > 0 || owed > 0 ? (earnYear - payYear) / Math.max(1, total) : 0,
-    avgEarn:
-      lent > 0
-        ? earnYear / deps.reduce((a, d) => a + d.value * s.prices[d.asset], 0)
-        : 0,
+    /** Simple yearly interest earned minus paid, over net equity. No compounding. */
+    netApr: lent > 0 || owed > 0 ? (earnYear - payYear) / Math.max(1, total) : 0,
+    avgEarn: supplied > 0 ? earnYear / supplied : 0,
     avgPay: owed > 0 ? payYear / owed : 0,
   };
 }
+
+const bankAsset = (s: State, bankId: string) => bankById(s, bankId).asset;
 
 const usd = (n: number) => money(n, "USDC", { cents: false });
 
 /** How close a loan is to having what was put up sold, in words. */
 function health(l: MyLoan): { word: string; tone: "ok" | "watch" | "hot" } {
   const room = l.ltv / l.loan.liqLtv;
-  if (room >= 0.85) return { word: "Close to being sold", tone: "hot" };
+  if (room >= 0.85) return { word: "Near liquidation", tone: "hot" };
   if (room >= 0.75) return { word: "Keep an eye on it", tone: "watch" };
   return { word: "Safe", tone: "ok" };
 }
+
+/** What happens after a missed grace deadline, as the engine does it. */
+function recoveryRule(s: State): string {
+  const fees = Math.round((s.fees.keeperFee + s.fees.resolutionFee) * 1000) / 10;
+  return `After it, a keeper sells only enough collateral to repay the loan plus ${fees}% in fees. The rest comes back to you.`;
+}
+
+/** Interest earned minus paid, as a monthly figure: "+$42.10" or "−$8.20". */
+const signed = (n: number) => `${n < 0 ? "−" : "+"}${money(Math.abs(n), "USDC")}`;
 
 interface Need {
   key: string;
@@ -134,8 +145,9 @@ function needs(
         icon: "hourglass",
         text: (
           <>
-            <strong>{money(l.owed, l.asset)}</strong> is past due. Repay by{" "}
-            {moment(l.lastDay)} or what you put up is sold.
+            <strong>{money(l.owed, l.asset)}</strong> reached maturity on{" "}
+            {deadline(l.loan.due)}. Repay by the grace deadline,{" "}
+            {deadline(l.lastDay)}. {recoveryRule(s)}
           </>
         ),
         action: repayBtn,
@@ -147,8 +159,9 @@ function needs(
         icon: "calendar-clock",
         text: (
           <>
-            <strong>{money(l.owed, l.asset)}</strong> is due{" "}
-            {inDays(l.loan.due, s.now)}, {weekday(l.loan.due)}.
+            <strong>{money(l.owed, l.asset)}</strong> reaches maturity{" "}
+            {inDays(l.loan.due, s.now)}, {deadline(l.loan.due)}. Grace
+            deadline {deadline(l.lastDay)}.
           </>
         ),
         action: repayBtn,
@@ -161,22 +174,23 @@ function needs(
         icon: "gauge",
         text: (
           <>
-            The {money(l.loan.collateral, l.loan.market)} you put up is close to
-            being sold. Repay to keep it.
+            This loan is near its Liquidation LTV of{" "}
+            {Math.round(l.loan.liqLtv * 100)}%. Repay to avoid liquidation of
+            your {money(l.loan.collateral, l.loan.market)} collateral.
           </>
         ),
         action: l.overdue ? undefined : repayBtn,
       });
     }
-    if (have < l.owed - 1e-6 && l.loan.due - s.now <= 7 * DAY) {
+    if (have < l.payoff.total - 1e-6 && l.loan.due - s.now <= 7 * DAY) {
       out.push({
         key: `short-${l.loan.id}`,
         tone: "watch",
         icon: "wallet",
         text: (
           <>
-            Your wallet has {money(have, l.asset)}. This loan needs{" "}
-            {money(l.owed, l.asset)}.
+            Your wallet has {money(have, l.asset)}. Repaying this loan takes{" "}
+            {money(l.payoff.total, l.asset)}.
           </>
         ),
       });
@@ -190,8 +204,7 @@ function needs(
         icon: "coins",
         text: (
           <>
-            <strong>{money(d.ready, d.asset)}</strong> is ready to move to your
-            wallet.
+            <strong>{money(d.ready, d.asset)}</strong> is ready to withdraw.
           </>
         ),
         action: (
@@ -204,7 +217,7 @@ function needs(
               })
             }
           >
-            Move to wallet
+            Withdraw to wallet
           </button>
         ),
       });
@@ -257,10 +270,8 @@ export function Money({
           {any && (
             <span className={`small ${data.earnMonth > 0 ? "pos" : "muted"}`}>
               {pro
-                ? `${(data.netApy * 100).toFixed(2)}% net APY`
-                : data.earnMonth >= 0
-                  ? `Making ${money(data.earnMonth, "USDC")} a month`
-                  : `Paying ${money(-data.earnMonth, "USDC")} a month in interest`}
+                ? `${(data.netApr * 100).toFixed(2)}% net APR`
+                : `${signed(data.earnMonth)} a month, estimated`}
             </span>
           )}
         </div>
@@ -292,47 +303,26 @@ export function Money({
               tip="d-lent" label={w("lent")}
               value={usd(data.lent)}
               icon="arrow-up-right"
+              sub={data.supplied > 0 ? `${usd(data.deployed)} in loans · ${usd(data.supplied - data.deployed)} unused` : undefined}
             />
             <Tile
               tip="d-owe" label={w("owe")}
               value={usd(data.owed)}
               icon="arrow-down-left"
+              sub={data.p0Debt > 0 ? `Project 0: ${usd(data.p0Debt)}` : undefined}
             />
-            <Tile tip="d-locked" label={w("putUp")} value={usd(data.putUp)} icon="lock" />
+            <Tile
+              tip="d-locked" label={w("putUp")} value={usd(data.putUp)} icon="lock"
+              sub={data.p0Coll > 0 ? `Project 0: ${usd(data.p0Coll)}` : undefined}
+            />
             {any && (
               <Tile
-                tip="d-month"
-                label={
-                  pro
-                    ? "Net APY"
-                    : data.earnMonth < 0
-                      ? "Interest you pay a month"
-                      : "Interest you make a month"
-                }
-                value={
-                  pro
-                    ? `${(data.netApy * 100).toFixed(2)}%`
-                    : money(Math.abs(data.earnMonth), "USDC")
-                }
+                tip={pro ? "d-net-apr" : "d-month"}
+                label={pro ? "Net APR" : "Estimated monthly equivalent"}
+                value={pro ? `${(data.netApr * 100).toFixed(2)}%` : signed(data.earnMonth)}
                 icon={data.earnMonth < 0 ? "trending-down" : "trending-up"}
-                tone={
-                  pro
-                    ? data.netApy > 0
-                      ? "pos"
-                      : data.netApy < 0
-                        ? "neg"
-                        : undefined
-                    : data.earnMonth > 0
-                      ? "pos"
-                      : undefined
-                }
-                sub={
-                  pro
-                    ? undefined
-                    : data.earnMonth < 0
-                      ? "Your loan costs more than your lending earns"
-                      : undefined
-                }
+                tone={data.earnMonth > 0 ? "pos" : data.earnMonth < 0 ? "neg" : undefined}
+                sub={pro ? "Interest earned minus paid, over net equity" : "Interest earned minus paid, at today’s rates"}
               />
             )}
           </div>
@@ -372,8 +362,8 @@ export function Money({
           {!any && (
             <div className="empty">
               <p>
-                Your loans, what you lent and what&apos;s coming back to you
-                will show here.
+                Your loans, supplied positions and withdrawals will show
+                here.
               </p>
               <div className="empty-actions">
                 <button
@@ -402,8 +392,8 @@ export function Money({
                   data.loans.length ? () => setView("borrowing") : undefined
                 }
               >
-                {data.loans.length ? (
-                  data.loans.map((l) => {
+                {data.loans.length || p0Loan(s) ? (
+                  [<P0CollateralRow key="p0" />, ...data.loans.map((l) => {
                     const h = health(l);
                     return (
                       <div key={l.loan.id} className="row">
@@ -414,7 +404,8 @@ export function Money({
                           </strong>
                           <span className="muted small">
                             {usd(l.loan.collateral * s.prices[l.loan.market])} ·
-                            for {money(l.owed, l.asset)} {pro ? "debt" : "owed"}
+                            for {money(l.owed, l.asset)} {pro ? "debt" : "owed"} ·
+                            Fixed APR
                           </span>
                         </div>
                         <div className="row-end">
@@ -436,10 +427,10 @@ export function Money({
                         </div>
                       </div>
                     );
-                  })
+                  })]
                 ) : (
                   <p className="muted small panel-empty">
-                    Nothing locked. You haven&apos;t borrowed.
+                    No collateral. You haven&apos;t borrowed.
                   </p>
                 )}
               </Panel>
@@ -458,10 +449,10 @@ export function Money({
                       </div>
                       <div className="row-end">
                         <span className="pos small">
-                          {pro ? `${pct(d.apr)} APY` : `${pct(d.apr)} a year`}
+                          {pct(d.apr)} est. APR
                         </span>
                         <span className="muted small">
-                          Round ends {day(d.vault.maturity)}
+                          Maturity {day(d.vault.maturity)}
                         </span>
                       </div>
                     </div>
@@ -484,16 +475,16 @@ export function Money({
                         <span
                           className={`pill ${c.ready ? "pill-ok" : "pill-watch"}`}
                         >
-                          {c.ready ? "Ready" : pro ? "Queued" : "On its way"}
+                          {c.ready ? "Ready to withdraw" : "Queued"}
                         </span>
                       </div>
                     </div>
                   ))
                 ) : (
                   <p className="muted small panel-empty">
-                    {pro
-                      ? "No queued withdrawals or balances in escrow."
-                      : "Nothing on its way. When you take money out, it waits here until it’s paid."}
+                    No withdrawals. A withdrawal request waits here until
+                    it&apos;s paid, then it&apos;s ready to withdraw to your
+                    wallet.
                   </p>
                 )}
               </Panel>
@@ -533,8 +524,12 @@ export function Money({
               tip="d-owe" label={w("owe")}
               value={usd(data.owed)}
               icon="arrow-down-left"
+              sub={data.p0Debt > 0 ? `Project 0: ${usd(data.p0Debt)}` : undefined}
             />
-            <Tile tip="d-locked" label={w("putUp")} value={usd(data.putUp)} icon="lock" />
+            <Tile
+              tip="d-locked" label={w("putUp")} value={usd(data.putUp)} icon="lock"
+              sub={data.p0Coll > 0 ? `Project 0: ${usd(data.p0Coll)}` : undefined}
+            />
             <Tile
               tip="d-avg-pay" label={w("avgRate")}
               value={data.owed ? pct(data.avgPay) : "–"}
@@ -542,7 +537,7 @@ export function Money({
             />
             <Tile
               tip="d-next" label={w("next")}
-              value={nextLoan ? day(nextLoan.loan.due) : "–"}
+              value={nextLoan ? weekday(nextLoan.loan.due) : "–"}
               icon="calendar-clock"
               sub={nextLoan ? inDays(nextLoan.loan.due, s.now) : undefined}
             />
@@ -559,7 +554,7 @@ export function Money({
                 ))}
               </div>
             ) : (
-            <PosTable kind="borrow" heads={[pro ? "Debt" : "You owe", <>{pro ? "Fixed APR" : "Fixed rate"} <Hint tip="b-rate" /></>, <>Due <Hint tip="pt-due" /></>, <>{pro ? "Collateral" : "Locked"} <Hint tip="pt-locked" /></>, ""]}>
+            <PosTable kind="borrow" heads={[pro ? "Debt" : "You owe", <>Rate <Hint tip="pt-rate" /></>, <>Maturity <Hint tip="pt-due" /></>, <>Collateral <Hint tip="pt-locked" /></>, ""]}>
               <P0Row onOpen={() => setSel({ kind: "p0" })} />
               {offers.map((o) => (
                 <OfferRow key={o.id} o={o} onOpen={() => setSel({ kind: "offer", id: o.id })} />
@@ -572,7 +567,7 @@ export function Money({
           ) : (
             <Empty
               title="Nothing borrowed yet"
-              text="Borrow against a coin you’d rather keep. Your rate is fixed until the date you pick."
+              text="Borrow against collateral at an APR fixed for this loan term."
               cta="Borrow"
               onCta={() => go("borrow")}
             />
@@ -587,6 +582,7 @@ export function Money({
               tip="d-lent" label={w("lent")}
               value={usd(data.lent)}
               icon="arrow-up-right"
+              sub={data.supplied > 0 ? `${usd(data.deployed)} in loans · ${usd(data.supplied - data.deployed)} unused` : undefined}
             />
             <Tile
               tip="d-avg-earn" label={w("avgEarn")}
@@ -595,21 +591,10 @@ export function Money({
               tone={data.lent ? "pos" : undefined}
             />
             <Tile
-              tip="d-month" label={pro ? "Projected monthly yield" : "Earning a month"}
-              value={money(
-                Math.max(
-                  0,
-                  (data.avgEarn *
-                    (data.lent -
-                      data.deps.reduce(
-                        (a, d) => a + d.ready * s.prices[d.asset],
-                        0,
-                      ))) /
-                    12,
-                ),
-                "USDC",
-              )}
+              tip="d-month-lend" label="Estimated monthly equivalent"
+              value={money(data.earnYear / 12, "USDC")}
               icon="trending-up"
+              sub="At today’s estimated lending APR"
             />
             <Tile
               tip="d-coming" label={w("coming")}
@@ -630,7 +615,7 @@ export function Money({
                 ))}
               </div>
             ) : (
-            <PosTable kind="lend" heads={["Lent", <>{pro ? "APY" : "Rate"} <Hint tip="lend-rate" /></>, <>Round ends <Hint tip="pt-roundends" /></>, <>Status <Hint tip="pt-status" /></>, ""]}>
+            <PosTable kind="lend" heads={["Supplied", <>Est. lending APR <Hint tip="lend-rate" /></>, <>Maturity <Hint tip="pt-roundends" /></>, <>Status <Hint tip="pt-status" /></>, ""]}>
               {data.deps.map((d) => (
                 <DepositRow key={d.vault.id} d={d} onOpen={() => setSel({ kind: "dep", vaultId: d.vault.id })} />
               ))}
@@ -639,7 +624,7 @@ export function Money({
           ) : (
             <Empty
               title="Nothing lent yet"
-              text="Lend a coin for a round and it earns until the round ends, then keeps going until you take it out."
+              text="Supply an asset to a Credit Vault. It stays invested across terms until you request a withdrawal."
               cta="Lend"
               onCta={() => go("lend")}
             />
@@ -710,7 +695,7 @@ function coming(deps: Deposit[]) {
         key: `r${d.vault.id}`,
         asset: d.asset,
         amount: d.ready,
-        note: `From ${d.vault.name}, ready now`,
+        note: `From ${d.vault.name}`,
         ready: true,
       });
     if (d.leaving > 1e-6)
@@ -718,7 +703,7 @@ function coming(deps: Deposit[]) {
         key: `l${d.vault.id}`,
         asset: d.asset,
         amount: d.leaving,
-        note: `From ${d.vault.name}, paid by ${d.leavingBy ? day(d.leavingBy) : "round end"}`,
+        note: `From ${d.vault.name}, paid by ${d.leavingBy ? day(d.leavingBy) : "maturity"} at the latest`,
         ready: false,
       });
   }
@@ -837,7 +822,7 @@ function LoanRow({ l, pro, onOpen }: { l: MyLoan; pro: boolean; onOpen: () => vo
   const { state: s } = useStore();
   const { loan, asset } = l;
   const have = s.wallets[YOU]?.[asset] ?? 0;
-  const short = have < l.owed - 1e-6;
+  const short = have < l.payoff.total - 1e-6;
   const room = Math.min(1, l.ltv / loan.liqLtv);
   const h = health(l);
   return (
@@ -849,9 +834,9 @@ function LoanRow({ l, pro, onOpen }: { l: MyLoan; pro: boolean; onOpen: () => vo
           <span className="pcell-sub">{l.vault.name}</span>
         </span>
       </div>
-      <Cell label={pro ? "Fixed APR" : "Fixed rate"} top={pct(loan.borrowerRate)} sub="a year" />
-      <Cell label="Due" top={weekday(loan.due)} sub={l.overdue ? "due now" : inDays(loan.due, s.now)} />
-      <div className="pcell" role="cell" data-label={pro ? "Collateral" : "Locked"}>
+      <Cell label="Rate" top={pct(loan.borrowerRate)} sub={<RateBadge kind="Fixed" />} />
+      <Cell label="Maturity" top={weekday(loan.due)} sub={l.overdue ? "passed, in grace" : inDays(loan.due, s.now)} />
+      <div className="pcell" role="cell" data-label="Collateral">
         <span className="pcell-top">{money(loan.collateral, loan.market)}</span>
         <span className="pcell-sub pcell-health">
           <span className="bar bar-mini" aria-hidden>
@@ -861,12 +846,15 @@ function LoanRow({ l, pro, onOpen }: { l: MyLoan; pro: boolean; onOpen: () => vo
         </span>
       </div>
       <div className="pcell pcell-act" role="cell">
+        <button type="button" className="btn btn-ghost btn-row" aria-label="View loan details" onClick={onOpen}>
+          View details
+        </button>
         <RepayButton l={l} row />
       </div>
       {(l.overdue || short) && (
         <p className={`prow-note${l.overdue ? " neg" : ""}`}>
           {l.overdue
-            ? `Due now. Repay by ${moment(l.lastDay)}, or what you put up is sold.`
+            ? `Past maturity. Repay by the grace deadline, ${deadline(l.lastDay)}. ${recoveryRule(s)}`
             : `Your wallet has ${money(have, asset)}. Add funds from Test mode to repay.`}
         </p>
       )}
@@ -880,14 +868,13 @@ function DepositRow({ d, onOpen }: { d: Deposit; onOpen: () => void }) {
   const [text, setText] = useState("");
   const [asking, setAsking] = useState(false);
   const amount = parseAmount(text);
-  const free = Math.max(0, d.value - d.leaving);
-  const payBy = paidByIfAskedNow(s, d.vault);
+  const free = d.exit;
   const status =
     d.ready > 1e-6
-      ? { top: money(d.ready, d.asset), sub: "ready to move", tone: "pos" as const }
+      ? { top: money(d.ready, d.asset), sub: "Ready to withdraw", tone: "pos" as const }
       : d.leaving > 1e-6
-        ? { top: money(d.leaving, d.asset), sub: `on its way, by ${d.leavingBy ? day(d.leavingBy) : "round end"}` }
-        : { top: "Earning", sub: "renews each round" };
+        ? { top: money(d.leaving, d.asset), sub: `Queued, paid by ${d.leavingBy ? day(d.leavingBy) : "maturity"}` }
+        : { top: "Earning", sub: "Renews each round" };
   return (
     <div className="prow prow-open" role="row" {...rowOpen(onOpen)}>
       <div className="pcell pcell-asset" role="cell">
@@ -897,8 +884,8 @@ function DepositRow({ d, onOpen }: { d: Deposit; onOpen: () => void }) {
           <span className="pcell-sub">{d.vault.name}</span>
         </span>
       </div>
-      <Cell label="Rate" top={pct(d.apr)} sub="a year" tone="pos" />
-      <Cell label="Round ends" top={weekday(d.vault.maturity)} sub={inDays(d.vault.maturity, s.now)} />
+      <Cell label="Est. lending APR" top={pct(d.apr)} sub="estimate" tone="pos" />
+      <Cell label="Maturity" top={weekday(d.vault.maturity)} sub={inDays(d.vault.maturity, s.now)} />
       <Cell label="Status" top={status.top} sub={status.sub} tone={status.tone} />
       <div className="pcell pcell-act" role="cell">
         {d.ready > 1e-6 ? (
@@ -911,7 +898,7 @@ function DepositRow({ d, onOpen }: { d: Deposit; onOpen: () => void }) {
               })
             }
           >
-            <Glyph name="wallet" size={16} /> Move to wallet
+            <Glyph name="wallet" size={16} /> Withdraw to wallet
           </button>
         ) : free > 1e-6 && !taking ? (
           <button
@@ -924,49 +911,79 @@ function DepositRow({ d, onOpen }: { d: Deposit; onOpen: () => void }) {
               setTaking(true);
             }}
           >
-            <Glyph name="arrow-down-left" size={16} /> Take out
+            <Glyph name="arrow-down-left" size={16} /> Request withdrawal
           </button>
         ) : null}
       </div>
 
       {taking && (
         <div className="prow-more">
-          <AmountField id={`take-${d.vault.id}`} label="Amount to take out" value={text} onChange={setText} asset={d.asset} max={free} />
+          <AmountField id={`take-${d.vault.id}`} label="Amount to withdraw" value={text} onChange={setText} asset={d.asset} max={free} note={exitNote(d)} />
           <div className="prow-more-btns">
             <button type="button" className="btn btn-ghost" onClick={() => setTaking(false)}>
               Cancel
             </button>
             <button type="button" className="btn btn-primary" disabled={!(amount > 0) || amount > free + 1e-6} onClick={() => setAsking(true)}>
-              Take out {amount > 0 ? money(amount, d.asset) : ""}
+              Request withdrawal {amount > 0 ? money(amount, d.asset) : ""}
             </button>
           </div>
         </div>
       )}
       {asking && (
-        <Confirm
-          art="withdraw"
-          title="Take out"
-          big={money(amount, d.asset)}
-          confirm="Ask to take it out"
+        <WithdrawConfirm
+          d={d}
+          amount={Math.min(amount, free)}
           onClose={() => setAsking(false)}
-          onConfirm={() => {
-            const ok = act((st) => requestWithdraw(st, d.vault.id, YOU, Math.min(amount, free)));
-            if (ok) setTaking(false);
-            return ok;
-          }}
-          done={{
-            title: "Asked to take out",
-            amount: money(Math.min(amount, free), d.asset),
-            text: "Paid as loans are repaid",
-            rows: [{ label: "Paid by", value: moment(payBy) }],
-          }}
-        >
-          <Line label={<><Glyph name="vault" size={15} /> From</>} value={d.vault.name} />
-          <Line label={<><Glyph name="calendar-clock" size={15} /> Paid by</>} value={moment(payBy)} />
-          <p className="dialog-note">Most of it is out on loans, so it comes back as they&apos;re repaid. This can&apos;t be undone.</p>
-        </Confirm>
+          onDone={() => setTaking(false)}
+        />
       )}
     </div>
+  );
+}
+
+/** Position value and exit value side by side, under the amount box. */
+const exitNote = (d: Deposit) =>
+  `Exit value now ${money(d.exit, d.asset)}. Position value ${money((d.value * d.exit) / Math.max(d.exit + d.leaving, 1e-9), d.asset)}.`;
+
+/** Confirm a withdrawal request: what it takes out, when it's paid, and what happens next. */
+function WithdrawConfirm({ d, amount: asked, onClose, onDone }: { d: Deposit; amount: number; onClose: () => void; onDone?: () => void }) {
+  const { state: s, act } = useStore();
+  // Held as it was when the confirm opened, so the done view still shows it once the request is in.
+  const [{ amount, exit, payBy, now }] = useState(() => ({
+    amount: asked,
+    exit: d.exit,
+    payBy: paidByIfAskedNow(s, d.vault),
+    // Unused capital pays a request at once when the keeper runs; otherwise it waits in the exit queue.
+    now: s.keeperAuto && lendable(d.vault) >= asked - 1e-6,
+  }));
+  return (
+    <Confirm
+      art="withdraw"
+      title="Request withdrawal"
+      big={money(amount, d.asset)}
+      confirm="Request withdrawal"
+      onClose={onClose}
+      onConfirm={() => {
+        const ok = act((st) => requestWithdraw(st, d.vault.id, YOU, amount));
+        if (ok) onDone?.();
+        return ok;
+      }}
+      done={
+        now
+          ? { title: "Ready to withdraw", amount: money(amount, d.asset), text: "Use Withdraw to wallet to move it to your wallet.", rows: [{ label: "Status", value: "Ready to withdraw" }] }
+          : { title: "Queued", amount: money(amount, d.asset), text: "Paid from the exit queue as loans are repaid or recovered.", rows: [{ label: "Paid by, at the latest", value: deadline(payBy) }] }
+      }
+    >
+      <Line label={<><Glyph name="vault" size={15} /> From</>} value={d.vault.name} />
+      <Line label={<><Glyph name="coins" size={15} /> Exit value now</>} value={money(exit, d.asset)} />
+      <Line label={<><Glyph name="calendar-clock" size={15} /> Available</>} value={now ? "Right away" : `By ${deadline(payBy)}`} />
+      <p className="dialog-note">
+        {now
+          ? "Unused capital covers it, so it’s ready to withdraw right away."
+          : "It waits in the exit queue and is paid as loans are repaid or recovered. This can’t be undone."}{" "}
+        Exit value is principal only: interest borrowers haven’t paid yet stays with the remaining lenders.
+      </p>
+    </Confirm>
   );
 }
 
@@ -993,8 +1010,9 @@ function RepayButton({
   const { state: s, act } = useStore();
   const [asking, setAsking] = useState(false);
   const { loan, asset } = l;
+  const p = l.payoff;
   const have = s.wallets[YOU]?.[asset] ?? 0;
-  const short = have < l.owed - 1e-6;
+  const short = have < p.total - 1e-6;
   return (
     <>
       <button
@@ -1005,23 +1023,29 @@ function RepayButton({
         onClick={() => setAsking(true)}
         title={short ? `Your wallet has ${money(have, asset)}` : undefined}
       >
-        Repay {money(l.owed, asset)}
+        Repay {money(p.total, asset)}
       </button>
       {asking && (
         <Confirm
           art="repay"
           title="Repay"
-          big={money(l.owed, asset)}
-          confirm={`Repay ${money(l.owed, asset)}`}
+          big={money(p.total, asset)}
+          confirm={`Repay ${money(p.total, asset)}`}
           onClose={() => setAsking(false)}
-          onConfirm={() => act((st) => repay(st, YOU, loan.id, l.owed + 1e-6))}
+          onConfirm={() => act((st) => repay(st, YOU, loan.id, p.total + 1e-6))}
           done={{
             title: "Repaid",
-            amount: money(l.owed, asset),
+            amount: money(p.total, asset),
             text: "Loan closed",
             rows: [{ label: "Back in your wallet", value: money(loan.collateral, loan.market) }],
           }}
         >
+          <Line label="Principal" value={money(p.principal, asset)} />
+          <Line label="Accrued interest" value={money(p.interest, asset)} />
+          {p.fees > 1e-9 && <Line label="Fees owed" value={money(p.fees, asset)} />}
+          <Line label={<>Early repayment fee <Hint tip="d-early" /></>} value={p.early > 1e-9 ? money(p.early, asset) : "None"} />
+          <Line label="Total" value={money(p.total, asset)} />
+          <Line label={<><Glyph name="calendar-clock" size={15} /> Maturity</>} value={deadline(loan.due)} />
           <Line
             label={
               <>
@@ -1030,7 +1054,11 @@ function RepayButton({
             }
             value={money(loan.collateral, loan.market)}
           />
-          <p className="dialog-note">No charge for repaying early.</p>
+          <p className="dialog-note">
+            {p.early > 1e-9
+              ? "Repaying before maturity adds an early repayment fee: half the interest the loan would still accrue to maturity. It goes to the Vault’s lenders."
+              : "The loan has reached maturity, so there is no early repayment fee."}
+          </p>
         </Confirm>
       )}
     </>
@@ -1063,16 +1091,42 @@ function P0Row({ onOpen }: { onOpen: () => void }) {
         <Coin asset={p.asset} size={32} />
         <span>
           <span className="pcell-top">{money(p.debt, p.asset)}</span>
-          <span className="pcell-sub">Project 0 · variable</span>
+          <span className="pcell-sub">Project 0</span>
         </span>
       </div>
-      <Cell label="Rate" top={pct(p.rate)} sub="moves every hour" />
-      <Cell label="Due" top="No date" sub="open-ended" />
-      <Cell label="Locked" top={money(p.collateral, p.market)} sub="on Project 0" />
+      <Cell label="Rate" top={pct(p.rate)} sub={<RateBadge kind="Variable" />} />
+      <Cell label="Maturity" top="None" sub="open-ended" />
+      <Cell label="Collateral" top={money(p.collateral, p.market)} sub="on Project 0" />
       <div className="pcell pcell-act" role="cell">
+        <button type="button" className="btn btn-ghost btn-row" aria-label="View loan details" onClick={onOpen}>
+          View details
+        </button>
         <button type="button" className="btn btn-ghost btn-row" data-tour="p0-row" onClick={onOpen}>
           <Glyph name="lock" size={16} /> Fix my rate
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** Fixed or Variable, beside a rate. */
+function RateBadge({ kind }: { kind: "Fixed" | "Variable" }) {
+  return <span className={`badge rate-badge${kind === "Variable" ? " rate-badge-var" : ""}`}>{kind}</span>;
+}
+
+/** The Project 0 account's collateral, as a row in the Collateral panel. */
+function P0CollateralRow() {
+  const { state: s } = useStore();
+  const p = p0Loan(s);
+  if (!p) return null;
+  return (
+    <div className="row">
+      <Coin asset={p.market} size={24} />
+      <div className="row-main">
+        <strong>{money(p.collateral, p.market)}</strong>
+        <span className="muted small">
+          {money(p.collateral * s.prices[p.market], "USDC", { cents: false })} · for {money(p.debt, p.asset)} owed · Project 0, Variable APR
+        </span>
       </div>
     </div>
   );
@@ -1117,17 +1171,19 @@ function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
       const sell = loan.collateral > 0 ? (l.owed * s.prices[asset]) / (loan.collateral * loan.liqLtv) : 0;
       body = (
         <>
-          <DrawerHead asset={asset} figure={money(l.owed, asset)} line={`owed · ${pct(loan.borrowerRate)} fixed`} tone={l.overdue ? "neg" : undefined} />
+          <DrawerHead asset={asset} figure={money(l.owed, asset)} line={`owed · ${pct(loan.borrowerRate)} Fixed APR`} tone={l.overdue ? "neg" : undefined} />
           <Facts
             rows={[
-              ["Borrowed", money(loan.principal, asset)],
-              ["Fixed rate", `${pct(loan.borrowerRate)} a year`],
+              ["Principal", money(loan.principal, asset)],
+              ["Fixed APR", pct(loan.borrowerRate)],
               ["Opened", moment(loan.fundedAt)],
-              ["Due", `${weekday(loan.due)} · ${inDays(loan.due, s.now)}`],
-              ["Last day to repay", moment(l.lastDay), "dr-lastday"],
-              ["Locked", money(loan.collateral, loan.market)],
-              ["LTV now", `${Math.round(l.ltv * 100)}% · sold at ${Math.round(loan.liqLtv * 100)}%`, "dr-ltv"],
-              [`Sold if ${unit(loan.market)} falls to`, money(sell, "USDC"), "dr-sold"],
+              ["Maturity", `${deadline(loan.due)} · ${inDays(loan.due, s.now)}`, "pt-due"],
+              ["Grace deadline", deadline(l.lastDay), "dr-lastday"],
+              ["Collateral", money(loan.collateral, loan.market)],
+              ["LTV now", `${Math.round(l.ltv * 100)}%`, "dr-ltv"],
+              ["Liquidation LTV", `${Math.round(loan.liqLtv * 100)}%`, "dr-liq"],
+              [`Liquidation if ${unit(loan.market)} falls to`, money(sell, "USDC"), "dr-sold"],
+              ["Early repayment fee now", l.payoff.early > 1e-9 ? money(l.payoff.early, asset) : "None", "d-early"],
               ["From", l.vault.name],
             ]}
           />
@@ -1144,14 +1200,17 @@ function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
       title = "Lending";
       body = (
         <>
-          <DrawerHead asset={d.asset} figure={money(d.value, d.asset)} line={`lent · about ${pct(d.apr)} a year`} />
+          <DrawerHead asset={d.asset} figure={money(d.value, d.asset)} line={`position value · ${pct(d.apr)} estimated lending APR`} />
           <Facts
             rows={[
-              ["Rate", `about ${pct(d.apr)} a year`],
-              ["Round ends", `${weekday(d.vault.maturity)} · ${inDays(d.vault.maturity, s.now)}`],
-              ["On its way to you", d.leaving > 1e-6 ? `${money(d.leaving, d.asset)} by ${d.leavingBy ? day(d.leavingBy) : "round end"}` : "–"],
-              ["Ready to move", d.ready > 1e-6 ? money(d.ready, d.asset) : "–"],
-              ["If you ask now, paid by", day(paidByIfAskedNow(s, d.vault)), "dr-payby"],
+              ["Estimated lending APR", pct(d.apr), "lend-rate"],
+              ["In loans", money(d.value * d.deployed, d.asset)],
+              ["Unused capital", money(d.value * (1 - d.deployed), d.asset)],
+              ["Exit value now", money(d.exit + d.leaving, d.asset), "dr-exit"],
+              ["Maturity", `${weekday(d.vault.maturity)} · ${inDays(d.vault.maturity, s.now)}`],
+              ["Queued", d.leaving > 1e-6 ? `${money(d.leaving, d.asset)}, paid by ${d.leavingBy ? deadline(d.leavingBy) : "maturity"}` : "–"],
+              ["Ready to withdraw", d.ready > 1e-6 ? money(d.ready, d.asset) : "–"],
+              ["If you request now, paid by", deadline(paidByIfAskedNow(s, d.vault)), "dr-payby"],
             ]}
           />
           <TakeOut d={d} />
@@ -1169,9 +1228,9 @@ function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
         <DrawerHead asset={o.asset} figure={money(o.amount, o.asset)} line={`still to borrow · up to ${pct(o.rateCap)}`} />
         <Facts
           rows={[
-            ["Most you'll pay", `${pct(o.rateCap)} a year`, "b-offer-rate"],
-            ["Due", `${weekday(o.due)} · ${inDays(o.due, s.now)}`],
-            ["Ends", o.expires ? moment(o.expires) : "On the due date", "b-offer-ends"],
+            ["Most you'll pay", `${pct(o.rateCap)} APR`, "b-offer-rate"],
+            ["Maturity", `${weekday(o.due)} · ${inDays(o.due, s.now)}`],
+            ["Ends", o.expires ? moment(o.expires) : "At maturity", "b-offer-ends"],
             ["Locked while it waits", money(o.collateral, o.market)],
             ["Borrowed through it", o.filled > 0 ? money(o.filled, o.asset) : "Nothing yet"],
             ["Posted", moment(o.postedAt)],
@@ -1191,16 +1250,16 @@ function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
       <>
         {p ? (
           <>
-            <DrawerHead asset={p.asset} figure={money(p.debt, p.asset)} line={`owed · ${pct(p.rate)} and moving`} />
+            <DrawerHead asset={p.asset} figure={money(p.debt, p.asset)} line={`owed · ${pct(p.rate)} Variable APR`} />
             <Facts
               rows={[
-                ["Rate now", `${pct(p.rate)} a year, changes every hour`, "dr-p0"],
-                ["Interest a month at this rate", `about ${money((p.debt * p.rate) / 12, p.asset)}`],
-                ["Locked", money(p.collateral, p.market)],
-                ["Due", "No date"],
+                ["Variable APR now", pct(p.rate), "dr-p0"],
+                ["Estimated interest a month at this APR", money((p.debt * p.rate) / 12, p.asset)],
+                ["Collateral", money(p.collateral, p.market)],
+                ["Maturity", "None"],
               ]}
             />
-            <p className="drawer-note">Fix it: Credit Vaults repay this loan and lend you the same amount at a fixed rate until a date you pick. Your {unit(p.market)} moves with it. All or nothing.</p>
+            <p className="drawer-note">Fix my rate: Credit Vaults repay this loan and lend you the debt plus the origination fee at an APR fixed to the maturity you pick. Your {unit(p.market)} collateral moves with it. All or nothing.</p>
           </>
         ) : (
           <p className="muted">This loan is now fixed. Find it under Borrowing.</p>
@@ -1316,7 +1375,7 @@ function OfferEdit({ o }: { o: Offer }) {
               ["keep", o.expires ? `As set, ${day(o.expires)}` : "As set"],
               ["1d", "In 1 day"],
               ["7d", "In 7 days"],
-              ["due", "On the due date"],
+              ["due", "At maturity"],
             ] as const
           ).map(([k, label]) => (
             <button key={k} type="button" role="radio" className="chip" aria-checked={ends === k} onClick={() => setEnds(k)}>
@@ -1361,7 +1420,7 @@ function OfferRow({ o, onOpen }: { o: Offer; onOpen: () => void }) {
         </span>
       </div>
       <Cell label="Rate" top={`up to ${pct(o.rateCap)}`} sub={<span className={`tone-${odds.tone}`}>{odds.word}</span>} />
-      <Cell label="Due" top={weekday(o.due)} sub={inDays(o.due, s.now)} />
+      <Cell label="Maturity" top={weekday(o.due)} sub={inDays(o.due, s.now)} />
       <Cell label="Locked" top={money(o.collateral, o.market)} sub="until it fills" />
       <div className="pcell pcell-act" role="cell">
         <button type="button" className="btn btn-ghost btn-row" onClick={onOpen}>
@@ -1392,7 +1451,7 @@ function OfferBox({ o, onOpen }: { o: Offer; onOpen: () => void }) {
       flag={{ text: "Waiting", tone: odds.tone }}
       facts={[
         ["Most you'll pay", pct(o.rateCap)],
-        ["Due", `${day(o.due)} · ${inDays(o.due, s.now)}`],
+        ["Maturity", `${day(o.due)} · ${inDays(o.due, s.now)}`],
         ["Locked", money(o.collateral, o.market)],
         ["Odds", odds.word, odds.tone],
       ]}
@@ -1420,15 +1479,15 @@ function LoanBox({ l, pro, onOpen }: { l: MyLoan; pro: boolean; onOpen: () => vo
     <Box
       asset={asset}
       title={l.vault.name}
-      sub={pro ? "Fixed-rate loan" : "Fixed rate"}
+      sub="Fixed APR"
       label={pro ? "Debt" : "You owe"}
       figure={money(l.owed, asset)}
       tone={l.overdue ? "neg" : undefined}
-      flag={l.overdue ? { text: "Due now", tone: "neg" } : undefined}
+      flag={l.overdue ? { text: "In grace", tone: "neg" } : undefined}
       facts={[
-        [pro ? "Fixed APR" : "Fixed rate", pct(loan.borrowerRate), "pos"],
-        ["Due", `${day(loan.due)} · ${l.overdue ? "now" : inDays(loan.due, s.now)}`],
-        [pro ? "Collateral" : "Locked", money(loan.collateral, loan.market)],
+        ["Rate", `${pct(loan.borrowerRate)} Fixed`, "pos"],
+        ["Maturity", `${day(loan.due)} · ${l.overdue ? "passed" : inDays(loan.due, s.now)}`],
+        ["Collateral", money(loan.collateral, loan.market)],
         [pro ? "LTV" : "Safety", pro ? `${Math.round(l.ltv * 100)}% / ${Math.round(loan.liqLtv * 100)}%` : h.word, h.tone === "hot" ? "neg" : h.tone === "watch" ? "warn" : undefined],
       ]}
       onOpen={onOpen}
@@ -1446,13 +1505,13 @@ function P0Box({ onOpen }: { onOpen: () => void }) {
     <Box
       asset={p.asset}
       title="Project 0"
-      sub="variable rate"
+      sub="Variable APR"
       label="You owe"
       figure={money(p.debt, p.asset)}
       facts={[
-        ["Rate", `${pct(p.rate)}, moving`],
-        ["Due", "No date"],
-        ["Locked", money(p.collateral, p.market)],
+        ["Rate", `${pct(p.rate)} Variable`],
+        ["Maturity", "None"],
+        ["Collateral", money(p.collateral, p.market)],
       ]}
       onOpen={onOpen}
     >
@@ -1469,14 +1528,15 @@ function DepositBox({ d, onOpen }: { d: Deposit; onOpen: () => void }) {
     <Box
       asset={d.asset}
       title={d.vault.name}
-      sub="Lending"
-      label="Worth now"
+      sub="Supplied"
+      label="Position value"
       figure={money(d.value, d.asset)}
-      flag={d.ready > 1e-6 ? { text: "Ready to move", tone: "pos" } : undefined}
+      flag={d.ready > 1e-6 ? { text: "Ready to withdraw", tone: "pos" } : d.leaving > 1e-6 ? { text: "Queued", tone: "warn" } : undefined}
       facts={[
-        ["Rate", pct(d.apr), "pos"],
-        ["Round ends", `${day(d.vault.maturity)} · ${inDays(d.vault.maturity, s.now)}`],
-        ["On its way", d.leaving > 1e-6 ? money(d.leaving, d.asset) : "–"],
+        ["Est. lending APR", pct(d.apr), "pos"],
+        ["Maturity", `${day(d.vault.maturity)} · ${inDays(d.vault.maturity, s.now)}`],
+        ["Exit value now", money(d.exit + d.leaving, d.asset)],
+        ["Queued", d.leaving > 1e-6 ? money(d.leaving, d.asset) : "–"],
       ]}
       onOpen={onOpen}
     >
@@ -1486,48 +1546,32 @@ function DepositBox({ d, onOpen }: { d: Deposit; onOpen: () => void }) {
           className="btn btn-ghost btn-row"
           onClick={() => act((st) => withdrawBalance(st, d.vault.id, YOU), { text: `Done. ${money(d.ready, d.asset)} is in your wallet.` })}
         >
-          <Glyph name="wallet" size={16} /> Move to wallet
+          <Glyph name="wallet" size={16} /> Withdraw to wallet
         </button>
       ) : (
         <button type="button" className="btn btn-ghost btn-row" onClick={onOpen}>
-          {d.value - d.leaving > 1e-6 ? "Take out" : "Details"}
+          {d.exit > 1e-6 ? "Request withdrawal" : "View details"}
         </button>
       )}
     </Box>
   );
 }
 
-/** Take some or all of a lending position out: in its breakdown. */
+/** Request a withdrawal of some or all of a lending position: in its breakdown. Max is the exit value. */
 function TakeOut({ d }: { d: Deposit }) {
-  const { state: s, act } = useStore();
-  const free = Math.max(0, d.value - d.leaving);
+  const free = d.exit;
   const step = d.asset === "USDC" ? 100 : 10_000;
   const [text, setText] = useState(trim(Math.floor(free * step) / step));
   const [asking, setAsking] = useState(false);
   const amount = parseAmount(text);
-  const payBy = paidByIfAskedNow(s, d.vault);
   if (free <= 1e-6) return null;
   return (
     <div className="drawer-block">
-      <AmountField id={`dr-take-${d.vault.id}`} label="Take out" value={text} onChange={setText} asset={d.asset} max={free} note={`Paid by ${day(payBy)} at the latest.`} />
+      <AmountField id={`dr-take-${d.vault.id}`} label="Request withdrawal" value={text} onChange={setText} asset={d.asset} max={free} note={exitNote(d)} />
       <button type="button" className="btn btn-primary btn-block" disabled={!(amount > 0) || amount > free + 1e-6} onClick={() => setAsking(true)}>
-        Take out {amount > 0 ? money(amount, d.asset) : ""}
+        Request withdrawal {amount > 0 ? money(amount, d.asset) : ""}
       </button>
-      {asking && (
-        <Confirm
-          art="withdraw"
-          title="Take out"
-          big={money(amount, d.asset)}
-          confirm="Ask to take it out"
-          onClose={() => setAsking(false)}
-          onConfirm={() => act((st) => requestWithdraw(st, d.vault.id, YOU, Math.min(amount, free)))}
-          done={{ title: "Asked to take out", amount: money(Math.min(amount, free), d.asset), text: "Paid as loans are repaid", rows: [{ label: "Paid by", value: moment(payBy) }] }}
-        >
-          <Line label={<><Glyph name="vault" size={15} /> From</>} value={d.vault.name} />
-          <Line label={<><Glyph name="calendar-clock" size={15} /> Paid by</>} value={moment(payBy)} />
-          <p className="dialog-note">Most of it is out on loans, so it comes back as they&apos;re repaid. This can&apos;t be undone.</p>
-        </Confirm>
-      )}
+      {asking && <WithdrawConfirm d={d} amount={Math.min(amount, free)} onClose={() => setAsking(false)} />}
     </div>
   );
 }

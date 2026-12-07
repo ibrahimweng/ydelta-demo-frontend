@@ -6,7 +6,7 @@ import { advanceTo, assetOf, lendable, repay, setPrice, vaultById } from '@/lib/
 import type { GlyphName } from '@/lib/glyphs';
 import { DAY, HOUR } from '@/lib/sim/rates.ts';
 import { YOU, deposits, myLoans, myOffers, walletOf } from '@/lib/views';
-import { day, money, moment, pct, weekday } from '@/lib/format';
+import { day, deadline, money, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Glyph } from './glyph';
 import { Roll, unit } from './ui';
@@ -15,8 +15,10 @@ import { useTour } from './tour';
 /**
  * Small prompts, bottom left, that help you test faster: speed up time, move a
  * price, top up the test wallet, jump to a due date, or pick a Vault with room.
- * Each stays until you close it. Each shows once on its own, and again when you
- * open the position it is about.
+ * One at a time: a new tip takes the place of the last. Each stays until you
+ * close it, and folds to one line when you go to another tab, so it never sits
+ * over the page. Each shows once on its own, and again when you open the
+ * position it is about.
  */
 export type Tip =
   | { kind: 'speed'; vaultId: string }
@@ -40,11 +42,30 @@ interface Tips {
 const Ctx = createContext<Tips | null>(null);
 export const useTips = () => useContext(Ctx) ?? { show: () => {}, once: () => {}, hide: () => {} };
 
-/** At most this many at once; the newest is on top. */
-const MAX = 2;
+/** One at a time: a new tip replaces the one showing. */
+const MAX = 1;
 
-export function TipsProvider({ children, goTab, lendInto }: { children: React.ReactNode; goTab: (t: 'lend' | 'borrow' | 'money') => void; lendInto: (v: Vault) => void }) {
+export function TipsProvider({
+  children,
+  goTab,
+  lendInto,
+  tab,
+}: {
+  children: React.ReactNode;
+  goTab: (t: 'lend' | 'borrow' | 'money') => void;
+  lendInto: (v: Vault) => void;
+  /** The tab on screen. Moving to another folds the tip, and drops one that only works where it was shown. */
+  tab?: string;
+}) {
   const [list, setList] = useState<Tip[]>([]);
+  const lastTab = useRef(tab);
+  const [moved, setMoved] = useState(0);
+  useEffect(() => {
+    if (lastTab.current === tab) return;
+    lastTab.current = tab;
+    setList((l) => l.filter((t) => t.kind !== 'room'));
+    setMoved((n) => n + 1);
+  }, [tab]);
   const fired = useRef(new Set<string>());
   // A walkthrough has the floor: tips wait, and none is used up meanwhile.
   const touring = useTour().active !== null;
@@ -71,7 +92,7 @@ export function TipsProvider({ children, goTab, lendInto }: { children: React.Re
       {list.length > 0 && !touring && (
         <div className="tipdock" aria-label="Test tips">
           {list.map((t, i) => (
-            <TipCard key={keyOf(t)} tip={t} newest={i === 0} close={() => hide(keyOf(t))} goTab={goTab} lendInto={lendInto} />
+            <TipCard key={keyOf(t)} tip={t} newest={i === 0} moved={moved} close={() => hide(keyOf(t))} goTab={goTab} lendInto={lendInto} />
           ))}
         </div>
       )}
@@ -99,7 +120,7 @@ function Watch() {
     }
     const posted = myOffers(s).find((o) => !myOffers(before).some((x) => x.id === o.id));
     if (posted) once({ kind: 'offer', offerId: posted.id });
-    // A borrow or a lend that used up nearly all of a coin: offer more of it.
+    // A borrow or a lend that used up nearly all of an asset: offer more of it.
     for (const a of Object.keys(before.wallets[YOU] ?? {}) as AssetId[]) {
       const had = walletOf(before, a);
       const has = walletOf(s, a);
@@ -113,7 +134,22 @@ function Watch() {
   return null;
 }
 
-function TipCard({ tip, newest, close, goTab, lendInto }: { tip: Tip; newest: boolean; close: () => void; goTab: (t: 'lend' | 'borrow' | 'money') => void; lendInto: (v: Vault) => void }) {
+function TipCard({
+  tip,
+  newest,
+  moved,
+  close,
+  goTab,
+  lendInto,
+}: {
+  tip: Tip;
+  newest: boolean;
+  /** Counts tab changes: each one folds the tip. */
+  moved: number;
+  close: () => void;
+  goTab: (t: 'lend' | 'borrow' | 'money') => void;
+  lendInto: (v: Vault) => void;
+}) {
   // Only the newest tip is open, and on a phone none is: a tip never covers much. Tap one to open it.
   const [phone, setPhone] = useState(false);
   const [chosen, setChosen] = useState<boolean | null>(null);
@@ -122,6 +158,13 @@ function TipCard({ tip, newest, close, goTab, lendInto }: { tip: Tip; newest: bo
       setPhone(window.matchMedia('(max-width: 960px)').matches);
     } catch {}
   }, []);
+  // Another tab is another task: the tip folds to one line until it is opened again.
+  const shownAt = useRef(moved);
+  useEffect(() => {
+    if (moved === shownAt.current) return;
+    shownAt.current = moved;
+    setChosen(true);
+  }, [moved]);
   const folded = chosen ?? (phone || !newest);
   const setFolded = (f: (x: boolean) => boolean) => setChosen(f(folded));
   let body: React.ReactNode = null;
@@ -236,7 +279,7 @@ function SpeedTip({ vaultId }: { vaultId: string }) {
             <Roll text={`+${usd(gain)}`} />
           </span>
         ) : (
-          v && <span className="muted">round ends {day(v.maturity)}</span>
+          v && <span className="muted">matures {day(v.maturity)}</span>
         )}
       </div>
     </>
@@ -259,7 +302,7 @@ function PriceTip({ loanId }: { loanId: string }) {
     return (
       <p>
         {l?.closedHow === 'liquidated'
-          ? `${unit(l.market)} fell past the sale point, so what you put up was sold to repay the loan. What was left is back in your wallet.`
+          ? `${unit(l.market)} fell past the Liquidation LTV, so your collateral was liquidated to repay the loan. What was left is back in your wallet.`
           : 'This loan is closed.'}
       </p>
     );
@@ -267,13 +310,13 @@ function PriceTip({ loanId }: { loanId: string }) {
   const owed = l.principal + l.owedLender + l.owedProtocol + l.owedFees;
   const ltv = (owed * real.prices[asset]) / (l.collateral * p);
   const sellAt = (owed * real.prices[asset]) / (l.collateral * l.liqLtv);
-  const word = ltv >= l.liqLtv ? { t: 'Sold in part', c: 'neg' } : ltv >= l.maxLtv ? { t: 'Close to a sale', c: 'warn' } : { t: 'Safe', c: 'pos' };
+  const word = ltv >= l.liqLtv ? { t: 'Liquidated in part', c: 'neg' } : ltv >= l.maxLtv ? { t: 'Near liquidation', c: 'warn' } : { t: 'Safe', c: 'pos' };
   const lo = p0 * 0.4;
   const hi = p0 * 1.4;
   return (
     <>
       <p>
-        Drag {unit(l.market)}&apos;s price. Below {money(sellAt, 'USDC')} part of what you put up is sold. Let go to set it.
+        Drag {unit(l.market)}&apos;s price. Below {money(sellAt, 'USDC')}, part of your collateral is liquidated. Let go to set it.
       </p>
       <input
         type="range"
@@ -328,24 +371,26 @@ function TopUpTip({ asset, need, close }: { asset: AssetId; need?: number; close
   );
 }
 
-/** Close to the due date: jump there, repay, or see what happens if you don't. */
+/** Close to maturity: jump there, repay, or pass the grace deadline to see the liquidation. */
 function LoanTip({ loanId, close }: { loanId: string; close: () => void }) {
   const { real: s, act } = useStore();
   const l = myLoans(s).find((x) => x.loan.id === loanId);
   if (!l) return <p>This loan is closed.</p>;
+  // What closing it now takes: before maturity this includes the early repayment fee.
+  const total = l.payoff.total;
   const have = walletOf(s, l.asset);
-  const canRepay = have >= l.owed - 1e-6;
-  const doRepay = () => act((st) => repay(st, YOU, loanId, l.owed + 1e-6), { text: `Repaid ${money(l.owed, l.asset)}. ${money(l.loan.collateral, l.loan.market)} is back in your wallet.` }) && close();
+  const canRepay = have >= total - 1e-6;
+  const doRepay = () => act((st) => repay(st, YOU, loanId, total + 1e-6), { text: `Repaid ${money(total, l.asset)}. ${money(l.loan.collateral, l.loan.market)} of collateral is back in your wallet.` }) && close();
   return (
     <>
       <p>
         {l.overdue ? (
           <>
-            Due now. Repay {money(l.owed, l.asset)} by {moment(l.lastDay)}, or what you put up is sold.
+            Past maturity. Repay {money(total, l.asset)} by the grace deadline, {deadline(l.lastDay)}, or your collateral is liquidated to recover the loan.
           </>
         ) : (
           <>
-            {money(l.owed, l.asset)} is due {weekday(l.loan.due)}. Jump there to repay it, or past it to see the sale.
+            Maturity is {weekday(l.loan.due)}. Jump there to repay, or past the grace deadline to see your collateral liquidated to recover the loan.
           </>
         )}
       </p>
@@ -361,7 +406,7 @@ function LoanTip({ loanId, close }: { loanId: string; close: () => void }) {
           </button>
         )}
         <button type="button" className="btn btn-primary btn-sm" disabled={!canRepay} title={canRepay ? undefined : `Your wallet has ${money(have, l.asset)}`} onClick={doRepay}>
-          Repay {money(l.owed, l.asset)}
+          Repay {money(total, l.asset)}
         </button>
       </div>
     </>

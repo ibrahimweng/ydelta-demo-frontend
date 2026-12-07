@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 const SECTIONS = [
   { id: 'how', label: 'Basics' },
   { id: 'why', label: 'Why' },
-  { id: 'pro', label: 'Pro' },
+  { id: 'pro', label: 'Vaults' },
   { id: 'know', label: 'Know' },
   { id: 'protocols', label: 'Build' },
 ];

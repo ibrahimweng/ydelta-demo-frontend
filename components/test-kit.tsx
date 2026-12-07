@@ -7,7 +7,7 @@ import { DAY, HOUR } from '@/lib/sim/rates.ts';
 import { TOURS, tourById } from '@/lib/tours';
 import type { Tab } from '@/lib/tabs';
 import { YOU, deposits, myLoans, myVaults, walletDollars } from '@/lib/views';
-import { aheadText, clock, day, inDays, money, moment, weekday } from '@/lib/format';
+import { aheadText, clock, day, deadline, inDays, money, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { useTour } from './tour';
 import { Glyph } from './glyph';
@@ -354,17 +354,17 @@ function timeSummary(before: State, after: State): Outcome {
   const earned = b.lent + b.ready - (a.lent + a.ready);
   if (a.deps.length && Math.abs(earned) >= 0.01) lines.push(`Your lending earned ${money(Math.max(0, earned), 'USDC')}. It's now worth ${money(b.lent + b.ready, 'USDC')}.`);
   if (b.ready > 0.01) {
-    lines.push(`${money(b.ready, 'USDC')} is ready to take out. Move it to your wallet from the Dashboard.`);
-    next = { label: 'Take it out', tab: 'money' };
+    lines.push(`${money(b.ready, 'USDC')} is ready to withdraw. Withdraw it to your wallet from the Dashboard.`);
+    next = { label: 'Withdraw to wallet', tab: 'money' };
   }
   const closed = a.loans.filter((l) => !b.loans.some((x) => x.loan.id === l.loan.id));
-  for (const l of closed) lines.push(`Your ${money(l.owed, l.asset)} loan wasn't repaid in time. Some of the ${unit(l.loan.market)} you put up was sold to repay it, and the rest went back to your wallet.`);
+  for (const l of closed) lines.push(`Your ${money(l.owed, l.asset)} loan wasn't repaid by the grace deadline. Part of your ${unit(l.loan.market)} collateral was liquidated to recover it, and the rest went back to your wallet.`);
   for (const l of b.loans) {
     if (l.overdue) {
-      lines.push(`Your loan is due now: repay ${money(l.owed, l.asset)} by ${moment(l.lastDay)}, or what you put up is sold.`);
+      lines.push(`Your loan is past maturity: repay ${money(l.owed, l.asset)} by the grace deadline, ${deadline(l.lastDay)}, or your collateral is liquidated.`);
       next = { label: 'Repay it', tab: 'money' };
     } else if (l.loan.due - after.now <= 3 * 86_400_000) {
-      lines.push(`Your loan is due ${inDays(l.loan.due, after.now)}: ${money(l.owed, l.asset)} by ${weekday(l.loan.due)}.`);
+      lines.push(`Your loan reaches maturity ${inDays(l.loan.due, after.now)}: ${money(l.owed, l.asset)} by ${weekday(l.loan.due)}.`);
       next = next ?? { label: 'See your loan', tab: 'money' };
     }
   }
@@ -387,10 +387,10 @@ function marketSummary(a: MoveAction, before: State, after: State): Outcome {
   const was = myLoans(before).filter((l) => l.loan.market === m);
   for (const l of was) {
     const now = myLoans(after).find((x) => x.loan.id === l.loan.id);
-    if (!now) lines.push(`Your loan against ${unit(m)} went past its limit. Some of what you put up was sold to repay it.`);
-    else if (now.loan.collateral < l.loan.collateral - 1e-9) lines.push(`Your loan went past its limit, so some of your ${unit(m)} was sold. You now owe ${money(now.owed, now.asset)}.`);
+    if (!now) lines.push(`Your loan against ${unit(m)} passed its Liquidation LTV. Its collateral was liquidated to repay it.`);
+    else if (now.loan.collateral < l.loan.collateral - 1e-9) lines.push(`Your loan passed its Liquidation LTV, so part of your ${unit(m)} collateral was liquidated. You now owe ${money(now.owed, now.asset)}.`);
     else {
-      lines.push(`Your loan is now ${Math.round(now.ltv * 100)}% of what you put up. It's sold at ${Math.round(now.loan.liqLtv * 100)}%.`);
+      lines.push(`Your loan's LTV is now ${Math.round(now.ltv * 100)}%. Its Liquidation LTV is ${Math.round(now.loan.liqLtv * 100)}%.`);
       if (now.ltv / now.loan.liqLtv > 0.85) next = { label: 'See your loan', tab: 'money' };
     }
   }
@@ -403,10 +403,10 @@ function marketSummary(a: MoveAction, before: State, after: State): Outcome {
 function attention(s: State): { tone: 'neg' | 'warn' | 'pos'; text: string; action: string; tab: Tab } | null {
   const p = picture(s);
   const overdue = p.loans.find((l) => l.overdue);
-  if (overdue) return { tone: 'neg', text: `Loan past due. Repay ${money(overdue.owed, overdue.asset)} by ${moment(overdue.lastDay)}.`, action: 'Repay', tab: 'money' };
+  if (overdue) return { tone: 'neg', text: `Loan past maturity. Repay ${money(overdue.owed, overdue.asset)} by ${deadline(overdue.lastDay)}.`, action: 'Repay', tab: 'money' };
   const soon = p.loans.find((l) => l.loan.due - s.now <= 3 * DAY);
   if (soon) return { tone: 'warn', text: `Loan due ${inDays(soon.loan.due, s.now)}: ${money(soon.owed, soon.asset)}.`, action: 'View', tab: 'money' };
-  if (p.ready > 0.01) return { tone: 'pos', text: `${usd(p.ready)} ready to take out.`, action: 'Take out', tab: 'money' };
+  if (p.ready > 0.01) return { tone: 'pos', text: `${usd(p.ready)} ready to withdraw.`, action: 'Withdraw', tab: 'money' };
   return null;
 }
 
@@ -639,7 +639,7 @@ function WalletPane({ onAsk, close }: { onAsk: (a: Ask) => void; close: () => vo
     const had = s.wallets[YOU]?.[asset] ?? 0;
     onAsk({
       title: `Add ${money(n, asset)} to your test wallet?`,
-      lines: [`You have ${money(had, asset)} now. You'll have ${money(had + n, asset)}.`, 'It is test money: use it to lend, to put up when you borrow, or to repay.'],
+      lines: [`You have ${money(had, asset)} now. You'll have ${money(had + n, asset)}.`, 'It is test money: use it to lend, as collateral when you borrow, or to repay.'],
       confirm: `Add ${money(n, asset)}`,
       run: (st) => ({ ok: true, state: { ...st, wallets: { ...st.wallets, [YOU]: { ...st.wallets[YOU], [asset]: (st.wallets[YOU]?.[asset] ?? 0) + n } } } }),
       summary: (_b, a) => ({
@@ -734,14 +734,14 @@ function MarketPane({ onAsk }: { onAsk: (a: Ask) => void }) {
 
   const borrower = (id: string, name: string): Ask => ({
     title: `Bring a sample borrower to ${name}?`,
-    lines: ['They take half of what your Vault can lend, at your rate, against the first coin your Vault accepts.'],
+    lines: ['They take half of what your Vault can lend, at your rate, against the first collateral your Vault accepts.'],
     confirm: 'Bring them in',
     run: (st) => {
       const v = vaultById(st, id);
       const coin = assetOf(st, v) as AssetId;
       const m = Object.keys(v.settings.markets)[0] as AssetId;
       const amt = lendable(v) * 0.5;
-      if (amt * st.prices[coin] < st.fees.minLoan) return { ok: false, error: 'There isn’t enough waiting money in this Vault for a loan yet. Put more in first.' };
+      if (amt * st.prices[coin] < st.fees.minLoan) return { ok: false, error: 'There isn’t enough unused capital in this Vault for a loan yet. Put more in first.' };
       const terms = v.settings.markets[m as keyof typeof v.settings.markets]!;
       const coll = (amt * st.prices[coin]) / st.prices[m] / (terms.maxLtv * 0.8);
       return takeFrom(st, id, m, SAMPLE_BORROWER, amt, coll);
