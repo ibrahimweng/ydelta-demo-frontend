@@ -206,6 +206,8 @@ export type EventAbout = Pick<SimEvent, 'vaultId' | 'loanId' | 'wallets' | 'note
 
 export interface State {
   now: number;
+  /** How far the test clock runs ahead of real time, in ms. 0, or missing, on real time. Only the test app sets it. */
+  ahead?: number;
   banks: Bank[];
   prices: Record<MarketId, number>;
   collateralYield: Record<MarketId, number>;

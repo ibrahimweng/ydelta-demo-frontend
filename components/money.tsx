@@ -20,6 +20,7 @@ import {
 import type { GlyphName } from "@/lib/glyphs";
 import {
   day,
+  dayTime,
   inDays,
   money,
   moment,
@@ -507,7 +508,7 @@ export function Money({
                   <ol className="mini-history">
                     {history.slice(0, 4).map((e) => (
                       <li key={e.id}>
-                        <span className="muted small">{day(e.t)}</span>
+                        <span className="muted small">{dayTime(e.t)}</span>
                         <span className="small">
                           {plain(e.note ?? e.title)}
                         </span>
@@ -661,7 +662,7 @@ export function Money({
           <ol className="history">
             {history.slice(0, 60).map((e) => (
               <li key={e.id} className="history-open" {...rowOpen(() => setSel({ kind: "event", id: e.id }))}>
-                <span className="muted">{day(e.t)}</span>
+                <span className="muted">{dayTime(e.t)}</span>
                 <span>{plain(e.note ?? e.title)}</span>
                 <Glyph name="arrow-right" size={14} />
               </li>
@@ -1121,7 +1122,7 @@ function Drawer({ sel, onClose }: { sel: Sel; onClose: () => void }) {
             rows={[
               ["Borrowed", money(loan.principal, asset)],
               ["Fixed rate", `${pct(loan.borrowerRate)} a year`],
-              ["Opened", weekday(loan.fundedAt)],
+              ["Opened", moment(loan.fundedAt)],
               ["Due", `${weekday(loan.due)} · ${inDays(loan.due, s.now)}`],
               ["Last day to repay", moment(l.lastDay), "dr-lastday"],
               ["Locked", money(loan.collateral, loan.market)],
@@ -1270,7 +1271,7 @@ function History({ items }: { items: { id: number; t: number; title: string; not
       <ol>
         {items.slice(0, 12).map((e) => (
           <li key={e.id}>
-            <span className="muted">{day(e.t)}</span>
+            <span className="muted">{dayTime(e.t)}</span>
             <span>{plain(e.note ?? e.title)}</span>
           </li>
         ))}

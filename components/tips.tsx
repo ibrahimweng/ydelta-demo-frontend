@@ -191,7 +191,7 @@ const usd = (n: number) => money(n, 'USDC');
 
 /** Drag the date: every figure on screen moves with it. Let go and the test moves there. */
 function SpeedTip({ vaultId }: { vaultId: string }) {
-  const { real, state: s, previewAt, preview, commit } = useStore();
+  const { real, state: s, previewAt, preview, commit, ahead } = useStore();
   const v = real.vaults.find((x) => x.id === vaultId);
   const start = real.now;
   const end = Math.max(v ? v.maturity + DAY : 0, start + 30 * DAY);
@@ -230,7 +230,7 @@ function SpeedTip({ vaultId }: { vaultId: string }) {
         }}
       />
       <div className="tip-read">
-        <span className="muted">{previewAt ? weekday(previewAt) : 'Today'}</span>
+        <span className="muted">{previewAt ? weekday(previewAt) : ahead ? 'Now' : 'Today'}</span>
         {previewAt ? (
           <span className="tone-pos">
             <Roll text={`+${usd(gain)}`} />

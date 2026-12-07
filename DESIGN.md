@@ -19,7 +19,7 @@ This file sets how yDelta looks, reads and moves. The tokens named here live in 
 - Name actions with verbs: "Lend for the first time", "Repay", "Take it out".
 - After an action, say what happened and the number: "Lent $1,000.00. Earning about 4.00% a year."
 - Never "seamless", "unlock", "elevate". No exclamation marks. No em dashes. An empty value is an en dash: "–".
-- Money in the coin's own format (`$1,000.00`, `40 SOL`); rates as `4.00% a year`; dates as `Mon 30 Nov`, with `09:00 UTC` where the time matters.
+- Money in the coin's own format (`$1,000.00`, `40 SOL`); rates as `4.00% a year`; dates as `Mon 30 Nov`, with `09:00` where the time matters, in the visitor's own time zone.
 
 ## 3. Colour
 

@@ -1,13 +1,15 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { State } from '@/lib/sim/types.ts';
 import { DAY, HOUR } from '@/lib/sim/rates.ts';
 import { YOU, deposits, myLoans, myVaults, walletDollars } from '@/lib/views';
-import { day, weekday } from '@/lib/format';
+import { aheadText, clock, day, moment, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Glyph } from './glyph';
 import { Roll } from './roll';
+import { Confirm } from './ui';
 import type { GlyphName } from '@/lib/glyphs';
 
 interface Mark {
@@ -70,7 +72,7 @@ function Figure({ label, now, then, good }: { label: string; now: number; then: 
       <span className="muted small">{label}</span>
       <Roll text={usd(then)} className="time-fig-n" />
       <span className={`time-fig-d small${moved ? (better ? ' up' : ' down') : ''}`}>
-        {moved ? <Roll text={`${d > 0 ? '+' : '−'}${usd(Math.abs(d))}`} /> : 'Same as today'}
+        {moved ? <Roll text={`${d > 0 ? '+' : '−'}${usd(Math.abs(d))}`} /> : 'No change'}
       </span>
     </div>
   );
@@ -82,7 +84,9 @@ function Figure({ label, now, then, good }: { label: string; now: number; then: 
  * happens until Go.
  */
 export function TimeSlider({ compact, onDone, onGo }: { compact?: boolean; onDone?: () => void; onGo?: (t: number) => void }) {
-  const { real, state, previewAt, preview, commit } = useStore();
+  const { real, state, previewAt, preview, commit, ahead: testAhead } = useStore();
+  /** What "now" is called: today on real time, the test clock once it has moved on. */
+  const nowWord = testAhead ? 'Now' : 'Today';
   const marks = useMemo(() => marksOf(real), [real]);
   const today = useMemo(() => figures(real), [real]);
   const now = real.now;
@@ -128,13 +132,13 @@ export function TimeSlider({ compact, onDone, onGo }: { compact?: boolean; onDon
           </button>
         </div>
         <div className="time-words">
-          <p className="time-title">{ahead ? weekday(at) : `Today, ${weekday(now)}`}</p>
-          <p className="muted small">{ahead ? `${daysAhead === 1 ? 'Day' : 'Days'} ahead. Nothing has changed yet.` : 'The test has its own clock. Drag to look ahead.'}</p>
+          <p className="time-title">{ahead ? weekday(at) : `${testAhead ? 'Test time' : 'Today'}, ${weekday(now)}`}</p>
+          <p className="muted small">{ahead ? `${daysAhead === 1 ? 'Day' : 'Days'} ahead. Nothing has changed yet.` : 'Drag to look ahead.'}</p>
         </div>
         {ahead && !compact && (
           <div className="time-actions">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => preview(null)}>
-              Back to today
+              {testAhead ? `Back to ${day(now)}` : 'Back to today'}
             </button>
             <button type="button" className="btn btn-primary btn-sm" data-tour="time-go" onClick={() => {
               if (onGo) onGo(at);
@@ -167,7 +171,7 @@ export function TimeSlider({ compact, onDone, onGo }: { compact?: boolean; onDon
           style={{ '--fill': `${pos(at)}%` } as React.CSSProperties}
         />
         <span className="time-bubble" aria-hidden>
-          {ahead ? day(at) : 'Today'}
+          {ahead ? day(at) : nowWord}
         </span>
         {dots.map((m) => (
           <button
@@ -187,7 +191,7 @@ export function TimeSlider({ compact, onDone, onGo }: { compact?: boolean; onDon
         ))}
       </div>
       <div className="time-scale muted small">
-        <span>Today</span>
+        <span>{nowWord}</span>
         <span>{day(end)}</span>
       </div>
 
@@ -230,5 +234,52 @@ export function TimeSlider({ compact, onDone, onGo }: { compact?: boolean; onDon
         </ol>
       )}
     </section>
+  );
+}
+
+/**
+ * On every page while the test clock is ahead of real time: says so, and brings it back.
+ * Going back undoes anything done while ahead, so it asks first.
+ */
+export function AheadBar() {
+  const { real, ahead, rewind } = useStore();
+  const [asking, setAsking] = useState(false);
+  if (!ahead && !asking) return null;
+  return (
+    <>
+      {ahead > 0 && (
+        <div className="ahead-bar" role="status">
+          <div className="ahead-in">
+            <span className="kit-dot" aria-hidden />
+            <p className="ahead-text">
+              <strong>Test time</strong> <span>{moment(real.now)}</span>
+              <span className="muted ahead-far">
+                <span className="ahead-sep"> · </span>
+                {aheadText(ahead)}
+              </span>
+            </p>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsking(true)}>
+              Back to real time
+            </button>
+          </div>
+        </div>
+      )}
+      {/* Outside the header: its blur would hold a fixed popup inside it. */}
+      {asking &&
+        createPortal(
+          <Confirm
+            art="time"
+            title="Back to real time"
+            big={`Today, ${clock(Date.now())}`}
+            confirm="Back to real time"
+            onClose={() => setAsking(false)}
+            onConfirm={() => !!rewind(Date.now())}
+            done={{ title: 'Back to real time', text: `It’s ${moment(Date.now())}` }}
+          >
+            <p className="muted small">The clock goes back to now. Anything you did after you moved it on is undone.</p>
+          </Confirm>,
+          document.body,
+        )}
+    </>
   );
 }

@@ -218,8 +218,8 @@ function NewLoan({ onDone }: { onDone: () => void }) {
                     setCapPick(null);
                   }}>
                   <span className="cal">
-                    <span>{new Date(o.due).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase()}</span>
-                    <strong>{new Date(o.due).getUTCDate()}</strong>
+                    <span>{new Date(o.due).toLocaleString('en-US', { month: 'short' }).toUpperCase()}</span>
+                    <strong>{new Date(o.due).getDate()}</strong>
                   </span>
                   <span className="dchip-rate">{pct(o.rate)}</span>
                   <span className="dchip-in">

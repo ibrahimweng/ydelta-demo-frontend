@@ -82,7 +82,7 @@ export const HINTS: Record<string, { text: string; doc: DocSection }> = {
   'dr-p0': { doc: 'borrowing', text: 'A loan on Project 0 whose rate keeps changing. You can fix its rate here in one step, without repaying it first.' },
 
   // Test mode
-  'tm-date': { doc: 'summary', text: 'A test clock, not real time. Move it back or forward to see interest build, rounds end, and loans fall due.' },
+  'tm-date': { doc: 'summary', text: 'Real time, in your time zone. Move it ahead to see interest build, rounds end and loans fall due, then come back. What you did while ahead is undone.' },
   'tm-wallet': { doc: 'summary', text: 'A test wallet filled with demo coins. Nothing in it is real money.' },
   'tm-walk': { doc: 'summary', text: 'Guided tours of the app, for testing. Simple covers lending and borrowing, and Pro adds running your own Vault.' },
   'tm-prices': { doc: 'liquidation', text: 'A test tool that moves the SOL price. Use it to see loans backed by SOL get closer to, or reach, the point where some collateral is sold (liquidation).' },

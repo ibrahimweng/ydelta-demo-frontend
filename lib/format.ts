@@ -1,6 +1,6 @@
 import type { AssetId } from './sim/types.ts';
 import { UNIT } from './sim/engine.ts';
-import { DAY } from './sim/rates.ts';
+import { DAY, HOUR } from './sim/rates.ts';
 
 /** An amount of an asset as people read it: dollars for USDC, the coin's own unit otherwise. */
 export function money(n: number, asset: AssetId, opts: { cents?: boolean } = {}): string {
@@ -24,21 +24,43 @@ export const pct = (n: number) => `${(n * 100).toFixed(2)}%`;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+// Dates and times are shown in the visitor's own time zone.
+
 /** "12 Dec" */
 export function day(t: number): string {
   const d = new Date(t);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
 /** "Sat 12 Dec" */
 export function weekday(t: number): string {
-  return `${DAYS[new Date(t).getUTCDay()]} ${day(t)}`;
+  return `${DAYS[new Date(t).getDay()]} ${day(t)}`;
 }
 
-/** "Sat 12 Dec, 12:00 UTC" */
-export function moment(t: number): string {
+/** "13:05" */
+export function clock(t: number): string {
   const d = new Date(t);
-  return `${weekday(t)}, ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** "12 Dec, 13:05" */
+export function dayTime(t: number): string {
+  return `${day(t)}, ${clock(t)}`;
+}
+
+/** "Sat 12 Dec, 13:05" */
+export function moment(t: number): string {
+  return `${weekday(t)}, ${clock(t)}`;
+}
+
+/** How far the test clock is ahead of real time: "5 days ahead of today", "3 hours ahead of real time". */
+export function aheadText(ms: number): string {
+  if (ms >= DAY - HOUR / 2) {
+    const days = Math.round(ms / DAY);
+    return `${days} ${days === 1 ? 'day' : 'days'} ahead of today`;
+  }
+  const hours = Math.max(1, Math.round(ms / HOUR));
+  return `${hours} ${hours === 1 ? 'hour' : 'hours'} ahead of real time`;
 }
 
 /** "in 18 days", "tomorrow", "today", "2 days ago" */

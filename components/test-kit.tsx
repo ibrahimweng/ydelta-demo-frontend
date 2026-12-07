@@ -3,11 +3,11 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetId, MarketId, Result, State } from '@/lib/sim/types.ts';
 import { advanceTo, assetOf, deposit, lendable, setPrice, takeFrom, vaultById } from '@/lib/sim/engine.ts';
-import { DAY } from '@/lib/sim/rates.ts';
+import { DAY, HOUR } from '@/lib/sim/rates.ts';
 import { TOURS, tourById } from '@/lib/tours';
 import type { Tab } from '@/lib/tabs';
 import { YOU, deposits, myLoans, myVaults, walletDollars } from '@/lib/views';
-import { day, inDays, money, moment, weekday } from '@/lib/format';
+import { aheadText, clock, day, inDays, money, moment, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { useTour } from './tour';
 import { Glyph } from './glyph';
@@ -545,34 +545,31 @@ function PriceRow({ onAsk }: { onAsk: (a: Ask) => void }) {
   );
 }
 
-const clock = (t: number) => {
-  const d = new Date(t);
-  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
-};
-
-/** The test date and time, with steps back and forward. */
+/** The test date and time, with steps forward, and back as far as real time. */
 function DateBlock({ onAsk }: { onAsk: (a: Ask) => void }) {
-  const { real: s, earliest } = useStore();
+  const { real: s, ahead } = useStore();
   const now = s.now;
-  const dayN = Math.floor((now - earliest) / DAY) + 1;
-  const canBack = earliest < now;
+  const real = now - ahead;
   const next = marksOf(s)[0];
   const n = (d: number) => (d === 1 ? '1 day' : `${d} days`);
 
-  const ahead = (t: number) =>
+  const goAhead = (t: number) =>
     onAsk({
       title: `Go to ${weekday(t)}?`,
-      lines: [`${n(Math.round((t - now) / DAY))} ahead.`],
+      lines: [`${n(Math.round((t - now) / DAY))} ahead of ${ahead ? 'the test clock' : 'today'}.`, 'You can go back to real time later.'],
       confirm: `Go to ${day(t)}`,
       run: (st) => advanceTo(st, t),
       summary: timeSummary,
     });
   const back = (by: number) => {
-    const t = Math.max(earliest, now - by);
+    const t = Math.max(real, now - by);
+    const toReal = t - real < HOUR;
     onAsk({
-      title: `Go back to ${weekday(t)}?`,
-      lines: [`${n(Math.max(1, Math.round((now - t) / DAY)))} back. Anything you did after is undone.`],
-      confirm: `Go back`,
+      title: toReal ? 'Back to real time?' : `Go back to ${weekday(t)}?`,
+      lines: toReal
+        ? [`The clock goes back to today, ${clock(Date.now())}. Anything you did after you moved it on is undone.`]
+        : [`${n(Math.max(1, Math.round((now - t) / DAY)))} back. Anything you did after is undone.`],
+      confirm: toReal ? 'Back to real time' : 'Go back',
       rewind: t,
       summary: rewindSummary,
     });
@@ -581,33 +578,45 @@ function DateBlock({ onAsk }: { onAsk: (a: Ask) => void }) {
   return (
     <div className="kov-date" data-tour="kit-clock">
       <div className="kov-date-main">
-        <span className="kov-label">Test date <Hint tip="tm-date" /></span>
+        <span className="kov-label">
+          {ahead ? 'Test time' : 'Today'} <Hint tip="tm-date" />
+        </span>
         <p className="kov-date-big">
           {weekday(now)} <span>{clock(now)}</span>
         </p>
         <p className="kov-date-meta">
-          Day {dayN}
+          {ahead ? (
+            <>
+              {aheadText(ahead)}
+              {' · '}
+              <button type="button" className="link small" onClick={() => back(Infinity)}>
+                Back to real time
+              </button>
+            </>
+          ) : (
+            'Real time'
+          )}
           {next && (
             <>
               {' · '}
-              <button type="button" className="link small" onClick={() => ahead(next.t)}>
+              <button type="button" className="link small" onClick={() => goAhead(next.t)}>
                 Next: {next.label.split(' · ')[0]}, {day(next.t)}
               </button>
             </>
           )}
         </p>
       </div>
-      <div className="kov-steps" role="group" aria-label="Move the test date">
-        <button type="button" className="chip-btn" disabled={!canBack} onClick={() => back(7 * DAY)}>
+      <div className="kov-steps" role="group" aria-label="Move the test clock">
+        <button type="button" className="chip-btn" disabled={!ahead} onClick={() => back(7 * DAY)}>
           −1w
         </button>
-        <button type="button" className="chip-btn" disabled={!canBack} data-tour="kit-back-day" onClick={() => back(DAY)}>
+        <button type="button" className="chip-btn" disabled={!ahead} data-tour="kit-back-day" onClick={() => back(DAY)}>
           −1d
         </button>
-        <button type="button" className="chip-btn" onClick={() => ahead(now + DAY)}>
+        <button type="button" className="chip-btn" onClick={() => goAhead(now + DAY)}>
           +1d
         </button>
-        <button type="button" className="chip-btn" onClick={() => ahead(now + 7 * DAY)}>
+        <button type="button" className="chip-btn" onClick={() => goAhead(now + 7 * DAY)}>
           +1w
         </button>
       </div>
@@ -620,7 +629,7 @@ function rewindSummary(before: State, after: State): Outcome {
   const parts = [`${usd(walletDollars(after))} in wallet`];
   if (p.lent > 0.01) parts.push(`${usd(p.lent)} lent`);
   if (p.owed > 0.01) parts.push(`${usd(p.owed)} owed`);
-  return { title: `Back to ${weekday(after.now)}`, lines: [parts.join(' · ')] };
+  return { title: after.ahead ? `Back to ${weekday(after.now)}` : 'Back to real time', lines: [parts.join(' · ')] };
 }
 
 function WalletPane({ onAsk, close }: { onAsk: (a: Ask) => void; close: () => void }) {
@@ -708,7 +717,7 @@ function ClockPane({ onAsk }: { onAsk: (a: Ask) => void }) {
           preview(null);
           onAsk({
             title: `Move the test clock to ${weekday(t)}?`,
-            lines: [`That's ${days === 1 ? '1 day' : `${days} days`} ahead. Interest builds, rounds end and loans come due along the way.`, 'You can go back to this day later.'],
+            lines: [`That's ${days === 1 ? '1 day' : `${days} days`} ahead. Interest builds, rounds end and loans come due along the way.`, 'You can go back to real time later.'],
             confirm: `Go to ${day(t)}`,
             run: (st) => advanceTo(st, t),
             summary: timeSummary,

@@ -664,7 +664,7 @@ export function borrow(s0: State, market: MarketId, who: string, amount: number,
   (s.offers ??= []).push(offer);
   log(s, ['borrower', 'curator'], `${nameOf(who)} posted an offer to borrow ${amountText(left, asset)} at up to ${pct(offer.rateCap)}`, 'It waits for Vaults with this due date to have money to lend.', 'ok', {
     wallets: [who],
-    note: `Posted an offer to borrow ${amountText(left, asset)} at up to ${pct(offer.rateCap)}, due ${new Date(offer.due).toUTCString().slice(5, 11)}.`,
+    note: `Posted an offer to borrow ${amountText(left, asset)} at up to ${pct(offer.rateCap)}, due ${new Date(offer.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`,
   });
   matchOffers(s);
   return ok(s);

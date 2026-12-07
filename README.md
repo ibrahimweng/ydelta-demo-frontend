@@ -5,7 +5,7 @@ A landing page and a test version of the yDelta app. Visitors lend, borrow and s
 - `/`: the landing page.
 - `/app`: the app. **Simple** has Lend, Borrow and Dashboard. **Pro** adds All Vaults and Curate (create and run your own Vault, or a Pool Vault for other lenders). Test mode, next to the logo, moves prices, rates and time.
 
-Clicking a position on the Dashboard opens its breakdown. Every tab offers a short guided walkthrough the first time it is opened; **?** in the top bar replays any of them. The **test clock** (the date at the top, and on the Dashboard and My Vaults) lets you drag forward and watch every figure roll to that day before you commit with **Go**. Each confirmation shows a line drawing of what is about to happen, and the wallet shows what each action used and what is left.
+Clicking a position on the Dashboard opens its breakdown. Every tab offers a short guided walkthrough the first time it is opened; **?** in the top bar replays any of them. The app runs on real time, in the visitor's own time zone: it opens on today, and every action is stamped with the moment it is made. A saved test catches up when you come back, and starts fresh after 30 days away. The **test clock** in Test mode lets you drag forward and watch every figure roll to that day before you commit with **Go**. While it is ahead, a bar under the header says so and takes you back to real time, undoing anything done while ahead. Each confirmation shows a line drawing of what is about to happen, and the wallet shows what each action used and what is left.
 
 ## Run it on your computer
 
@@ -50,7 +50,7 @@ Icons are from Beetle Glyphs (core set, ISC licence: `LICENSE-glyphs-core.txt`),
 | `components/money.tsx` | Dashboard: All (what needs you, collateral, lending, money on its way, activity), Borrowing, Lending, Activity. Plain words in Simple, market terms in Pro |
 | `components/roll.tsx` | Rolling digits for numbers that move with the clock |
 | `components/pro-explorer.tsx` | Landing page: the Pro roles, with the chosen one's detail beside the list |
-| `components/time.tsx` | The test clock: drag or step a day to look ahead, live figures, Go to move |
+| `components/time.tsx` | The test clock: drag or step a day to look ahead, live figures, Go to move; the test-time bar |
 | `components/vaults.tsx` | Pro: All Vaults |
 | `components/my-vaults.tsx` | Pro: create and run your own Vault |
 | `components/moves.tsx` | Pro: move prices, rates and time |

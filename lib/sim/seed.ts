@@ -2,9 +2,18 @@ import type { AssetId, Bank, CurvePoint, EventAbout, Loan, MarketId, RoleId, Sim
 import { DAY, HOUR, avgSpread } from './rates.ts';
 import { setNames } from './engine.ts';
 
-/** The demo opens on Tuesday 24 November 2026, 09:00 UTC. */
+/**
+ * The sample data is written for a test that opens on Tuesday 24 November 2026, 09:00 UTC.
+ * initialState moves all of it by whole days, so it sits around the day the test really opens.
+ */
 export const START = Date.UTC(2026, 10, 24, 9);
-const at = (month: number, day: number, year = 2026) => Date.UTC(year, month - 1, day, 12);
+
+/** A date in the sample data: noon UTC on that day, moved by `shift` whole days. */
+type At = (month: number, day: number, year?: number) => number;
+const dates =
+  (shift: number): At =>
+  (month, day, year = 2026) =>
+    Date.UTC(year, month - 1, day, 12) + shift * DAY;
 
 /** Every wallet shows as a short address. */
 export const NAMES: Record<string, string> = {
@@ -217,7 +226,7 @@ const POOLS: [string, number, number, number][] = [
   ['btc-kamino', 60, 16.25, 0.22],
 ];
 
-function pool([bankId, days, deposits, lentShare]: (typeof POOLS)[number], n: number): { v: Vault; loans: Loan[] } {
+function pool([bankId, days, deposits, lentShare]: (typeof POOLS)[number], n: number, at: At): { v: Vault; loans: Loan[] } {
   const bank = BANKS.find((b) => b.id === bankId) as Bank;
   const lent = deposits * lentShare;
   const maturity = days === 7 ? at(11, 26 + (n % 5)) : days === 30 ? at(12, 4 + ((n * 2) % 18)) : at(1, 3 + ((n * 2) % 16), 2027);
@@ -257,7 +266,15 @@ function pool([bankId, days, deposits, lentShare]: (typeof POOLS)[number], n: nu
   return { v, loans: [loan(`G${n + 1}`, v, market, POOL_BORROWERS[n % POOL_BORROWERS.length], lent, rate, v.termStart + 2 * HOUR, collateral, extra)] };
 }
 
-export function initialState(): State {
+/**
+ * The sample market for a test opening at `opensAt` (real time in the app). Its clock starts that
+ * day at 09:00 UTC, or the day before when that is still to come, so every round still ends at noon
+ * UTC. The app moves it on to `opensAt` with advanceTo.
+ */
+export function initialState(opensAt: number = START): State {
+  const shift = Math.floor((opensAt - START) / DAY);
+  const at = dates(shift);
+  const start = START + shift * DAY;
   const core = vault({
     id: 'usdc-native-30',
     bankId: 'usdc-native',
@@ -601,7 +618,7 @@ export function initialState(): State {
     loan('L1001', halving, 'USDC', 'tunde', 38.4, 1.5, at(11, 2), 6_000_000),
   ];
 
-  const filled = POOLS.map(pool);
+  const filled = POOLS.map((p, n) => pool(p, n, at));
   loans.push(...filled.flatMap((x) => x.loans));
   const order = (v: Vault) => BANKS.findIndex((b) => b.id === v.bankId) * 1000 + (v.kind === 'pool' ? 0 : 500) + v.termDays;
   const vaults = [core, sprint, long, harbor, okoro, lagoon, solstice, jet, boost, halving, ...filled.map((x) => x.v)].sort((a, b) => order(a) - order(b));
@@ -635,7 +652,7 @@ export function initialState(): State {
   const seq = Math.max(past.length, ...ids.map((id) => Number(id.replace(/\D/g, ''))));
 
   return {
-    now: START,
+    now: start,
     banks: BANKS.map((b) => ({ ...b })),
     prices: { ...PRICES },
     collateralYield: { USDC: 0.03, SOL: 0.021, JITOSOL: 0.006, BTC: 0.003 },
@@ -675,7 +692,7 @@ export function initialState(): State {
     insuranceVault: 8_810,
     keeperEarned: 0,
     keeperAuto: true,
-    lastReading: START,
+    lastReading: start,
     events: past.map(([t, roles, title, detail, tone, about], i) => ({ id: past.length - i, t, roles, title, detail, tone, ...about })),
     seq,
   };

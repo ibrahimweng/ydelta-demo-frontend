@@ -7,6 +7,9 @@ import type { State } from './sim/types.ts';
 import type { Tab } from './tabs';
 import { deposits, myLoans, myVaults } from './views';
 
+/** The clock was moved on in Test mode. It runs on real time too, so `now` alone can't tell. */
+const movedOn = (s: State, at: State) => (s.ahead ?? 0) > (at.ahead ?? 0);
+
 export interface Step {
   /** A `data-tour` name, or a CSS selector starting with "." */
   target?: string;
@@ -53,7 +56,7 @@ export const TOURS: Tour[] = [
       { target: '.dialog-done', title: 'Done', body: 'Press “See it in Dashboard” to watch it work.', click: true },
       { target: 'kit-pill', title: 'Open Test mode', body: 'The test clock lives in Test mode, at the top of every page. Open it.', click: true },
       { target: 'kit-tab-clock', title: 'The test clock', body: 'Open the Clock.', click: true },
-      { target: '.kit', title: 'Look ahead', body: 'Drag the date, or tap a marked one, and watch your money change. Press Go, then confirm.', until: (s, at) => s.now > at.now },
+      { target: '.kit', title: 'Look ahead', body: 'Drag the date, or tap a marked one, and watch your money change. Press Go, then confirm.', until: movedOn },
       { target: 'kit-back', title: 'What changed', body: 'Test mode tells you what happened to your money. Close it to see for yourself.', click: true },
       { tab: 'money', title: 'That’s lending', body: 'Your money earned while it was lent, and it keeps going round after round until you ask for it back. Take it out from the Dashboard any time.' },
     ],
@@ -74,7 +77,7 @@ export const TOURS: Tour[] = [
       { target: '.dialog-done', title: 'Done', body: 'Press “See it in Dashboard” to watch it work.', click: true },
       { target: 'kit-pill', title: 'Open Test mode', body: 'The test clock lives in Test mode, at the top of every page. Open it.', click: true },
       { target: 'kit-tab-clock', title: 'The test clock', body: 'Open the Clock.', click: true },
-      { target: '.kit', title: 'Go to the due date', body: 'Tap the “Loan due” mark, press Go, then confirm.', until: (s, at) => s.now > at.now },
+      { target: '.kit', title: 'Go to the due date', body: 'Tap the “Loan due” mark, press Go, then confirm.', until: movedOn },
       { target: 'kit-back', title: 'Your loan is due', body: 'Test mode says what you owe. Go and repay it.', click: true },
       { tab: 'money', target: 'loan-repay', title: 'Repay it', body: 'Repay and what you put up comes back to your wallet.', click: true },
       { target: '.dialog', title: 'Confirm', body: 'The loan closes. There is no charge for repaying early.', until: (s, at) => myLoans(s).length < myLoans(at).length },
@@ -119,7 +122,7 @@ export const TOURS: Tour[] = [
       { target: 'kit-tab-market', title: 'Market', body: 'Open Market.', click: true },
       { target: '.kit', title: 'A borrower arrives', body: 'Press “Bring in a borrower” for your Vault, then confirm.', until: (s, at) => vaultLoans(s) > vaultLoans(at) },
       { target: 'kit-tab-clock', title: 'The test clock', body: 'Now open the Clock.', click: true },
-      { target: '.kit', title: 'Look ahead to the round end', body: 'Tap the mark and watch your Vault through the round. Press Go and confirm: the borrower repays and a new round starts.', until: (s, at) => s.now > at.now },
+      { target: '.kit', title: 'Look ahead to the round end', body: 'Tap the mark and watch your Vault through the round. Press Go and confirm: the borrower repays and a new round starts.', until: movedOn },
       { target: 'kit-back', title: 'Round done', body: 'Close Test mode and see your Vault.', click: true },
       { title: 'That’s running a Vault', body: 'You set the rules, your Vault lent at your rate, and it was repaid. A Pool Vault works the same way, with other people’s money and a fee for you.' },
     ],

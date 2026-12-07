@@ -19,6 +19,7 @@ import { KitPill, KitProvider } from './test-kit';
 import { Coin, Hint, ToastView } from './ui';
 import { Glyph } from './glyph';
 import { AllVaults } from './vaults';
+import { AheadBar } from './time';
 
 const MODE = 'ydelta-mode-v1';
 
@@ -125,6 +126,7 @@ function Home() {
               ))}
             </nav>
           </div>
+          <AheadBar />
         </header>
 
         <main className="app-main">

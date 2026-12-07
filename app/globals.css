@@ -3298,7 +3298,7 @@ body:has(.landing) {
 
 .mini-history li {
   display: grid;
-  grid-template-columns: 52px 1fr;
+  grid-template-columns: 96px 1fr;
   gap: 12px;
   padding: 8px 0;
   color: var(--text-2);
@@ -7938,7 +7938,7 @@ body:has(.landing) {
 
 .drawer-history li {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-columns: 96px minmax(0, 1fr);
   gap: 12px;
   padding: 10px 0;
   border-top: 1px solid var(--line);
@@ -7991,7 +7991,7 @@ body:has(.landing) {
 }
 
 .app .history li.history-open {
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
   align-items: center;
 }
 
@@ -8940,4 +8940,51 @@ body:has(.landing) {
 
 .tip.is-folded .tip-body {
   display: none;
+}
+
+/* ── Test time: under the header while the test clock is ahead of real time. ── */
+.ahead-bar {
+  border-top: 1px dashed rgba(167, 151, 255, 0.5);
+  background: var(--accent-wash);
+}
+
+.ahead-in {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: var(--max);
+  min-height: 52px;
+  margin: 0 auto;
+  padding: 8px var(--gut);
+}
+
+.ahead-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+}
+
+.ahead-text strong {
+  margin-right: 4px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .ahead-in {
+    gap: 8px;
+  }
+
+  .ahead-text {
+    font-size: 13px;
+  }
+
+  .ahead-far {
+    display: block;
+  }
+
+  .ahead-sep {
+    display: none;
+  }
 }
