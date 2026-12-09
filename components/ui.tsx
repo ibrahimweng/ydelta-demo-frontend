@@ -113,6 +113,24 @@ export function trim(n: number): string {
   return String(Math.floor(n * 1e6) / 1e6);
 }
 
+/** A small fold: a quiet button that opens the extra lines below it, softly. */
+export function Fold({ label, children }: { label: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mini-fold">
+      <button type="button" className="mini-fold-head" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
+        {label}
+        <Glyph name="chevron-down" size={16} />
+      </button>
+      <div className={`fold${open ? ' is-open' : ''}`}>
+        <div className="fold-in">
+          <div className="mini-fold-body">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** A label and its value, lined up. A changed value counts to its new figure and the row glows briefly. */
 export function Line({ label, value, strong, tone }: { label: React.ReactNode; value: React.ReactNode; strong?: boolean; tone?: 'pos' | 'warn' }) {
   const text = typeof value === 'string' ? value : null;

@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import type { Vault } from '@/lib/sim/types.ts';
 import { daysLeft, vaultDetail } from '@/lib/views';
 import { dollarsShort, money, pct, weekday } from '@/lib/format';
 import { useStore } from './store';
 import { Coin, Hint, unit } from './ui';
+import { Glyph } from './glyph';
 
 /** The short muted line that sits beside every Estimated lending APR. */
 export const APR_VARIES = 'Varies with utilization, loan income, idle yield and fees.';
@@ -16,50 +18,49 @@ const ltvPct = (n: number) => `${Math.round(n * 100)}%`;
  * charges, how full it is, what it lends against and at what LTV, where its
  * unused capital sits, who runs it, and how withdrawals are paid.
  */
-export function VaultDetails({ vault }: { vault: Vault }) {
+export function VaultDetails({ vault, head = true }: { vault: Vault; head?: boolean }) {
   const { state: s } = useStore();
   const d = vaultDetail(s, vault);
   const usd = (n: number) => dollarsShort(n * s.prices[d.asset]);
+  const [more, setMore] = useState(false);
   return (
     <div className="vdetail" data-tour="lend-vault-detail">
-      <div className="vdetail-head">
-        <span className="vdetail-name">
-          <Coin asset={d.asset} size={24} />
-          <span>
-            <strong>{d.vault.name}</strong>
-            <span className="muted">
-              {d.kind} · curator {d.curator}
+      {head && (
+        <div className="vdetail-head">
+          <span className="vdetail-name">
+            <Coin asset={d.asset} size={24} />
+            <span>
+              <strong>{d.vault.name}</strong>
+              <span className="muted">
+                {d.kind} · curator {d.curator}
+              </span>
             </span>
           </span>
-        </span>
-        <span className="vdetail-total">
-          <span className="muted">Total in it <Hint tip="vd-total" /></span>
-          <strong>{usd(d.total)}</strong>
-        </span>
+        </div>
+      )}
+
+      {/* First: what you earn, and until when. */}
+      <div className="vdetail-lead">
+        <div>
+          <span className="vdetail-k">
+            Estimated lending APR <Hint tip="vd-lenders" />
+          </span>
+          <strong className="vdetail-apr tone-pos">{pct(d.lenderApr)}</strong>
+          <span className="vdetail-note">{APR_VARIES}</span>
+        </div>
+        <div className="vdetail-when">
+          <span className="vdetail-k">
+            Matures <Hint tip="vd-round" />
+          </span>
+          <strong>{weekday(d.ends)}</strong>
+          <span className="vdetail-note">
+            {daysLeft(d.ends, s.now)} · {d.termDays}-day term
+          </span>
+        </div>
       </div>
 
-      <dl className="vdetail-grid">
-        <div>
-          <dt>Term <Hint tip="vd-round" /></dt>
-          <dd>{d.termDays} days</dd>
-          <dd className="muted">
-            {daysLeft(d.ends, s.now)} · matures {weekday(d.ends)}
-          </dd>
-        </div>
-        <div>
-          <dt>
-            Estimated lending APR <Hint tip="vd-lenders" />
-          </dt>
-          <dd className="tone-pos">{pct(d.lenderApr)}</dd>
-          <dd className="muted">{APR_VARIES}</dd>
-        </div>
-        <div>
-          <dt>
-            Borrowers pay <Hint tip="vd-borrowers" />
-          </dt>
-          <dd>from {pct(d.borrowerApr)}</dd>
-          <dd className="muted">Fixed APR</dd>
-        </div>
+      {/* Then: how safe it is. */}
+      <dl className="vdetail-keys">
         <div>
           <dt>Utilization <Hint tip="vd-lent" /></dt>
           <dd>{Math.round(d.lent * 100)}%</dd>
@@ -78,38 +79,58 @@ export function VaultDetails({ vault }: { vault: Vault }) {
         </div>
         <div>
           <dt>
-            Maximum borrowing LTV <Hint tip="vd-ltv" />
+            Max LTV <Hint tip="vd-ltv" />
           </dt>
           <dd>{ltvPct(d.maxLtv)}</dd>
-          <dd className="muted">the most a new loan takes</dd>
-        </div>
-        <div>
-          <dt>
-            Liquidation LTV <Hint tip="vd-liq" />
-          </dt>
-          <dd>{ltvPct(d.liqLtv)}</dd>
-          <dd className="muted">debt ÷ collateral value</dd>
-        </div>
-        <div>
-          <dt>Idle venue <Hint tip="vd-waiting" /></dt>
-          <dd>{d.venue}</dd>
-          <dd className="muted">{d.venueRate > 0 ? `unused capital earns ${pct(d.venueRate)}` : 'unused capital earns nothing'}</dd>
-        </div>
-        <div>
-          <dt>Curator fee <Hint tip="vd-fee" /></dt>
-          <dd>{d.curatorFee > 0 ? `${Math.round(d.curatorFee * 100)}%` : 'None'}</dd>
-          <dd className="muted">of loan interest</dd>
-        </div>
-        <div className="vdetail-wide">
-          <dt>
-            Withdrawals <Hint tip="vd-takeout" />
-          </dt>
-          <dd>Request a withdrawal at any time.</dd>
-          <dd className="muted">
-            Estimated ready to withdraw by {weekday(d.paidBy)}, as loans are repaid or recovered and as liquidity frees up. You then Withdraw to wallet.
-          </dd>
+          <dd className="muted">liquidation at {ltvPct(d.liqLtv)}</dd>
         </div>
       </dl>
+
+      {/* The rest, as a plain list, folded away. */}
+      <button type="button" className="vdetail-more" aria-expanded={more} onClick={() => setMore((x) => !x)}>
+        {more ? 'Fewer details' : 'More details'}
+        <Glyph name="chevron-down" size={16} />
+      </button>
+      <div className={`fold${more ? ' is-open' : ''}`}>
+        <div className="fold-in">
+          <dl className="vdetail-list">
+            <div>
+              <dt>Total in it <Hint tip="vd-total" /></dt>
+              <dd>{usd(d.total)}</dd>
+            </div>
+            <div>
+              <dt>Borrowers pay <Hint tip="vd-borrowers" /></dt>
+              <dd>from {pct(d.borrowerApr)} Fixed APR</dd>
+            </div>
+            <div>
+              <dt>Liquidation LTV <Hint tip="vd-liq" /></dt>
+              <dd>{ltvPct(d.liqLtv)}</dd>
+            </div>
+            <div>
+              <dt>Idle venue <Hint tip="vd-waiting" /></dt>
+              <dd>
+                {d.venue}
+                <span className="muted"> · {d.venueRate > 0 ? `earns ${pct(d.venueRate)}` : 'earns nothing'}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Curator fee <Hint tip="vd-fee" /></dt>
+              <dd>{d.curatorFee > 0 ? `${Math.round(d.curatorFee * 100)}% of loan interest` : 'None'}</dd>
+            </div>
+            <div>
+              <dt>Withdrawals <Hint tip="vd-takeout" /></dt>
+              <dd>
+                Any time
+                <span className="muted"> · ready by about {weekday(d.paidBy)}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Curator</dt>
+              <dd>{d.curator}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
     </div>
   );
 }
