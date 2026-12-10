@@ -98,6 +98,15 @@ export function TourProvider({ children, setTab }: { children: React.ReactNode; 
     return () => window.clearTimeout(t);
   }, [step, setTab]);
 
+  // A step marked optional is skipped when what it points at isn't on the page.
+  useEffect(() => {
+    if (!run || !step?.optional || !step.target) return;
+    const t = window.setTimeout(() => {
+      if (!findTarget(step.target!)) go(run.i + 1);
+    }, 350);
+    return () => window.clearTimeout(t);
+  }, [run, step, go]);
+
   // A step that waits for something moves on once it has happened.
   useEffect(() => {
     if (!run || !step?.until) return;

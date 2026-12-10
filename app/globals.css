@@ -10221,3 +10221,274 @@ html {
     white-space: nowrap;
   }
 }
+
+/* ── Update 20: Simple mode walks through Lend and Borrow one card at a time ── */
+
+.app .deck-title {
+  padding: 0 4px 4px;
+}
+
+.deck {
+  display: grid;
+}
+
+/* The steps you've done, tucked behind the open card: only their top edges show. */
+.deck-behind {
+  display: grid;
+}
+
+.deck-peek {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  margin: 0 calc(var(--d) * 12px) -10px;
+  padding: 0 16px 10px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: color-mix(in srgb, var(--bg-card) calc(100% - var(--d) * 14%), var(--bg));
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease),
+    color 160ms var(--ease);
+  animation: peek-in 320ms var(--ease) backwards;
+}
+
+.deck-peek:hover {
+  color: var(--text);
+  background: var(--bg-selected);
+}
+
+@keyframes peek-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.deck-peek-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(61, 220, 151, 0.14);
+  color: var(--pos);
+}
+
+.deck-peek-title {
+  flex: none;
+  color: var(--text-3);
+}
+
+.deck-peek-answer {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deck-peek-edit {
+  flex: none;
+  color: var(--accent);
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 160ms var(--ease);
+}
+
+.deck-peek:hover .deck-peek-edit,
+.deck-peek:focus-visible .deck-peek-edit {
+  opacity: 1;
+}
+
+/* The open card. */
+.app .deck-card {
+  position: relative;
+  z-index: 2;
+  gap: 24px;
+  min-height: 360px;
+  align-content: start;
+  box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.28);
+}
+
+.deck-fwd {
+  animation: deck-fwd 380ms var(--ease) backwards;
+}
+
+.deck-back {
+  animation: deck-back 320ms var(--ease) backwards;
+}
+
+@keyframes deck-fwd {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.985);
+  }
+}
+
+@keyframes deck-back {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+
+.deck-head {
+  display: grid;
+  gap: 4px;
+}
+
+.deck-count {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.deck-step-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.deck-body {
+  display: grid;
+}
+
+.deck-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.deck-vault {
+  display: grid;
+  gap: 20px;
+  padding-top: 4px;
+}
+
+.deck-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.deck-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.deck-why {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn.deck-back {
+  animation: none;
+  gap: 4px;
+  padding: 0 16px 0 12px;
+}
+
+.deck-back-icon {
+  display: inline-grid;
+  transform: rotate(90deg);
+}
+
+/* The last card: what you are about to do, and the button. */
+.deck-review {
+  display: grid;
+  gap: 12px;
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 8px;
+}
+
+.review-head > span {
+  display: grid;
+}
+
+.review-head strong {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.review-head .muted {
+  font-size: 13px;
+}
+
+.deck-review .btn-block {
+  margin-top: 4px;
+}
+
+/* The summary beside the cards fills in as you go. */
+.summary-fill .sum-lead {
+  padding-top: 12px;
+}
+
+.summary-fill > .summary-kicker {
+  margin: 0;
+}
+
+/* Phone: no side summary or bottom bar; the last card is the review. */
+@media (max-width: 960px) {
+  .panel-stepped .summary-fill,
+  .panel-stepped .mobile-cta {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .app .deck-card {
+    min-height: 0;
+  }
+
+  .deck-peek {
+    margin: 0 calc(var(--d) * 8px) -10px;
+    padding: 0 12px 10px;
+  }
+
+  .deck-peek-title {
+    display: none;
+  }
+
+  .deck-why {
+    display: none;
+  }
+
+  .deck-step-title {
+    font-size: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-fwd,
+  .deck-back,
+  .deck-peek {
+    animation: none;
+  }
+}

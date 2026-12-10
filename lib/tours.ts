@@ -21,6 +21,8 @@ export interface Step {
   click?: boolean;
   /** Move on when this becomes true, given the state when the step began. */
   until?: (s: State, at: State) => boolean;
+  /** Skipped when what it points at is not on the page (the step cards of Simple mode, in Pro). */
+  optional?: boolean;
 }
 
 export interface Tour {
@@ -48,8 +50,11 @@ export const TOURS: Tour[] = [
     next: 'borrow',
     steps: [
       { tab: 'lend', target: 'lend-coin', title: 'Pick what to lend', body: 'This is the asset you lend. Start with USDC, a dollar stablecoin.', click: true },
+      { target: 'lend-next', title: 'Continue', body: 'Each step is its own card. Press Continue for the next one.', click: true, optional: true },
       { target: 'lend-term', title: 'Pick how long', body: 'Each Vault lends in terms that end at a set maturity. Your money can be lent out until then.', click: true },
+      { target: 'lend-next', title: 'Continue', body: 'The Vault is picked. Press Continue.', click: true, optional: true },
       { target: 'lend-amount', title: 'Choose an amount', body: '$1,000 of your test money is filled in. Change it if you like, then press Next.' },
+      { target: 'lend-next', title: 'Continue', body: 'Press Continue to check it over.', click: true, optional: true },
       { target: 'lend-summary', title: 'What you get', body: 'The estimated lending APR, roughly what it earns by maturity, and when a withdrawal would be available.' },
       { target: 'lend-go', title: 'Lend it', body: 'Press Lend. Nothing is sent until you confirm.', click: true },
       { target: '.dialog', title: 'Check, then confirm', body: 'This is the only popup in the app. Read it over, then confirm.', until: (s, at) => lentTotal(s) > lentTotal(at) + 1e-6 },
@@ -69,8 +74,11 @@ export const TOURS: Tour[] = [
     steps: [
       { tab: 'borrow', target: 'borrow-coin', title: 'What to borrow', body: 'Pick the asset you want. USDC is a dollar stablecoin.', click: true },
       { target: 'borrow-amount', title: 'How much', body: '$2,000 is filled in. The smallest loan is $1,000. Press Next.' },
+      { target: 'borrow-next', title: 'Continue', body: 'Each step is its own card. Press Continue for the next one.', click: true, optional: true },
       { target: 'borrow-collateral', title: 'Collateral', body: 'You lock an asset you own as collateral until you repay. Half its value is a comfortable start: if the loan reaches its Liquidation LTV, some of it is sold.' },
+      { target: 'borrow-next', title: 'Continue', body: 'Collateral is set. Press Continue.', click: true, optional: true },
       { target: 'borrow-dates', title: 'When you’ll repay', body: 'Each date is a Vault’s maturity. Pick one. Your APR is fixed for this loan term.', click: true },
+      { target: 'borrow-next', title: 'Continue', body: 'Press Continue to check it over.', click: true, optional: true },
       { target: 'borrow-summary', title: 'What it costs', body: 'What you receive now, what you repay and by when, and the price at which the loan reaches its Liquidation LTV.' },
       { target: 'borrow-go', title: 'Borrow it', body: 'Press Borrow, then confirm.', click: true },
       { target: '.dialog', title: 'Check, then confirm', body: 'Repay by maturity. After the grace deadline, 24 hours later, enough collateral is sold to repay the loan.', until: (s, at) => myLoans(s).length > myLoans(at).length },

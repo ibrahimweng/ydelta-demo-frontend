@@ -9,6 +9,7 @@ import { day, deadline, inDays, money, parseAmount, pct, weekday } from '@/lib/f
 import { useStore } from './store';
 import { Glyph } from './glyph';
 import { useTips } from './tips';
+import { Deck, type DeckStep } from './deck';
 import { AmountField, AmountSlider, Coin, Confirm, Fold, Hint, Line, trim, unit, type Done } from './ui';
 
 /** What a new loan starts at: half of what you put up, well inside every Vault's limit. */
@@ -22,16 +23,18 @@ const feePct = (n: number) => `${+(n * 100).toFixed(2)}%`;
 /** The early repayment fee, in words: "half" at the demo's 50%. */
 const earlyShare = EARLY_REPAY_SHARE === 0.5 ? 'half' : feePct(EARLY_REPAY_SHARE);
 
-export function Borrow({ onDone }: { onDone: () => void }) {
+export function Borrow({ onDone, stepped = false }: { onDone: () => void; stepped?: boolean }) {
   return (
     <>
       <FixRate onDone={onDone} />
-      <NewLoan onDone={onDone} />
+      <NewLoan onDone={onDone} stepped={stepped} />
     </>
   );
 }
 
-function NewLoan({ onDone }: { onDone: () => void }) {
+function NewLoan({ onDone, stepped = false }: { onDone: () => void; stepped?: boolean }) {
+  // Simple mode: which step card is open.
+  const [stepAt, setStepAt] = useState(0);
   const { state: s, act } = useStore();
   const [asset, setAsset] = useState<AssetId>('USDC');
   const [market, setMarket] = useState<MarketId>('SOL');
@@ -156,20 +159,9 @@ function NewLoan({ onDone }: { onDone: () => void }) {
   const scale = Math.max(liq || maxLtv || 0.8, ltv, 0.01) * 1.12;
   const at = (x: number) => `${Math.min(100, (x / scale) * 100)}%`;
 
-  return (
-    <section className="panel" aria-labelledby="borrow-title">
-      <div className="panel-col">
-        <div className="panel-main">
-          <h2 id="borrow-title" className="panel-title">
-            Borrow
-            <span className="panel-sub">Borrow against collateral at an APR fixed for this loan term. A renewal gets a new quote.</span>
-          </h2>
-
-          <div className="step">
-            <p className="step-label">
-              <span className="step-n">1</span>What do you want to borrow? <Hint tip="borrow-coin" />
-            </p>
-            <div className="tiles tiles-slim" data-tour="borrow-coin">
+  // The pieces of the page. Pro shows them all at once; Simple walks through them one card at a time.
+  const coinTiles = (
+    <div className="tiles tiles-slim" data-tour="borrow-coin">
               {LOAN_ASSETS.map((a) => (
                 <button key={a} type="button" className="tile" aria-pressed={a === asset} onClick={() => pickAsset(a)}>
                   <Coin asset={a} size={24} />
@@ -178,17 +170,9 @@ function NewLoan({ onDone }: { onDone: () => void }) {
                 </button>
               ))}
             </div>
-          </div>
-        </div>
-
-        {/* Collateral: how safe the loan is leads, then what backs it. */}
-        <div className="panel-main" data-tour="borrow-collateral">
-          <div className="step">
-            <p className="step-label">
-              <span className="step-n">2</span>What will you use as collateral?
-              <Hint tip="borrow-collateral" />
-            </p>
-            <div className="ltv-lead">
+  );
+  const ltvLead = (
+    <div className="ltv-lead">
               <div className="ltv-top">
                 <span className="ltv-cell">
                   <span className="vdetail-k">Your LTV</span>
@@ -217,7 +201,9 @@ function NewLoan({ onDone }: { onDone: () => void }) {
                 )}
               </div>
             </div>
-            <div className="tiles tiles-slim">
+  );
+  const collTiles = (
+    <div className="tiles tiles-slim">
               {collaterals.map((c) => (
                 <button
                   key={c}
@@ -236,7 +222,9 @@ function NewLoan({ onDone }: { onDone: () => void }) {
                 </button>
               ))}
             </div>
-            <AmountField
+  );
+  const collField = (
+    <AmountField
               id="borrow-collateral"
               label="Collateral amount"
               value={collText}
@@ -247,23 +235,18 @@ function NewLoan({ onDone }: { onDone: () => void }) {
               asset={market}
               max={haveColl}
             />
-            <p className="coll-how">
+  );
+  const collHow = (
+    <p className="coll-how">
               <Glyph name="lock" size={15} />
               <span>
                 Locked while the loan is open and returned when you repay.
                 {liq > 0 ? ` Part of it is sold only if your LTV reaches ${ltvPct(liq)}, or if you miss the grace deadline.` : ''}
               </span>
             </p>
-          </div>
-        </div>
-
-        {/* When you repay: its own card, sliding in under the collateral. */}
-        <div className="panel-main slide-down">
-          <div className="step">
-            <p className="step-label">
-              <span className="step-n">3</span>Pick a maturity
-              <Hint tip="borrow-date" />
-            </p>
+  );
+  const dateCards = (
+    <>
             {options.length ? (
               <div className="dstrip" role="radiogroup" aria-label="Maturity" data-tour="borrow-dates">
                 {options.map((o) => (
@@ -307,6 +290,10 @@ function NewLoan({ onDone }: { onDone: () => void }) {
                 </div>
               </div>
             )}
+    </>
+  );
+  const restBlock = (
+    <>
             {option && unfilled > 0 && (
               <div className="rest reveal" key={`${option.due}-${asset}-${market}`} data-tour="borrow-rest">
                 <div className="reveal-in">
@@ -381,12 +368,10 @@ function NewLoan({ onDone }: { onDone: () => void }) {
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      </div>
-
-      <aside className="summary" aria-label="What it costs" data-tour="borrow-summary">
-        <AmountSlider
+    </>
+  );
+  const amountSlider = (
+    <AmountSlider
           id="borrow-amount"
           tour="borrow-amount"
           label={
@@ -400,8 +385,9 @@ function NewLoan({ onDone }: { onDone: () => void }) {
           max={maxBorrow}
           note={maxBorrow > 0 ? `Up to ${money(maxBorrow, asset)} against ${collEdited ? 'this collateral' : `your ${unit(market)}`}, at a ${ltvPct(maxLtv)} Maximum borrowing LTV.` : `You have no ${unit(market)} to use as collateral.`}
         />
-        {/* The one figure that matters, then a few short lines. Always the same rows, so nothing jumps. */}
-        <div className="sum-lead">
+  );
+  const costLead = (
+    <div className="sum-lead">
           <span className="summary-kicker">You receive now</span>
           <strong className="sum-big">{option && amount > 0 ? money(getNow, asset) : '—'}</strong>
           <span className="sum-sub">
@@ -417,7 +403,10 @@ function NewLoan({ onDone }: { onDone: () => void }) {
             )}
           </span>
         </div>
-        <Line label={<>Fixed APR <Hint tip="b-rate" /></>} value={option && filled > 0 ? pct(option.rate) : '—'} />
+  );
+  const costLines = (
+    <>
+      <Line label={<>Fixed APR <Hint tip="b-rate" /></>} value={option && filled > 0 ? pct(option.rate) : '—'} />
         <Line label="Interest to maturity" value={option && filled > 0 ? money(option.interest, asset) : '—'} />
         <Line label={<>Collateral locked <Hint tip="b-locked" /></>} value={option ? money(lockedNow, market) : '—'} />
         {option && unfilled > 0 && (
@@ -442,10 +431,261 @@ function NewLoan({ onDone }: { onDone: () => void }) {
             <p className="line-sub">Your collateral stays locked until you repay. Your APR is fixed until the date you pick.</p>
           )}
         </Fold>
-        <p className="summary-problem sum-problem">{problem && amount > 0 ? problem : ' '}</p>
-        <button type="button" className="btn btn-primary btn-block" data-tour="borrow-go" disabled={!!problem} onClick={() => setAsking(true)}>
+    </>
+  );
+  const problemLine = <p className="summary-problem sum-problem">{problem && amount > 0 ? problem : ' '}</p>;
+  const goButton = (
+    <button type="button" className="btn btn-primary btn-block" data-tour="borrow-go" disabled={!!problem} onClick={() => setAsking(true)}>
           {amount <= 0 ? 'Enter an amount' : goLabel}
         </button>
+  );
+
+  if (stepped) {
+    const collOk = collateral > 0 && collateral <= haveColl + 1e-9 && !(maxLtv > 0 && ltv > maxLtv + 1e-9);
+    const restLabel = mode === 'variable' ? 'Variable APR on Project 0' : mode === 'offer' ? `Offer at up to ${pct(rateCap)}` : `Only ${money(filled, asset)} from Vaults`;
+    const steps: DeckStep[] = [
+      {
+        id: 'what',
+        title: 'What do you want to borrow?',
+        hint: <Hint tip="borrow-coin" />,
+        answer: amount > 0 ? money(amount, asset) : unit(asset),
+        ok: amount >= minLoan - 1e-9,
+        why: amount <= 0 ? 'Enter how much to borrow.' : `The smallest loan is ${money(minLoan, asset)}.`,
+        body: (
+          <div className="deck-stack">
+            {coinTiles}
+            {amountSlider}
+          </div>
+        ),
+      },
+      {
+        id: 'collateral',
+        title: 'What will you use as collateral?',
+        hint: <Hint tip="borrow-collateral" />,
+        answer: collateral > 0 ? `${money(collateral, market)} · LTV ${Math.round(ltv * 100)}%` : '',
+        ok: collOk,
+        why: collateral > haveColl + 1e-9 ? `Your wallet has ${money(haveColl, market)}.` : collateral <= 0 ? 'Enter how much collateral to lock.' : `Add collateral. This quote's Maximum borrowing LTV is ${ltvPct(maxLtv)}.`,
+        body: (
+          <div className="deck-stack" data-tour="borrow-collateral">
+            {ltvLead}
+            {collTiles}
+            {collField}
+            {collHow}
+          </div>
+        ),
+      },
+      {
+        id: 'date',
+        title: 'When will you repay?',
+        hint: <Hint tip="borrow-date" />,
+        answer: option ? (filled > 0 ? `${day(option.due)} · ${pct(option.rate)} Fixed APR` : `${day(option.due)} · no Vault money yet`) : '',
+        ok: !!option,
+        why: problem ?? 'Pick a date.',
+        body: <div className="deck-stack">{dateCards}</div>,
+      },
+      ...(option && unfilled > 0
+        ? [
+            {
+              id: 'rest',
+              title: 'The part Vaults can’t lend',
+              hint: <Hint tip="borrow-rest" />,
+              answer: restLabel,
+              ok: !restProblem,
+              why: restProblem,
+              body: <div className="deck-stack">{restBlock}</div>,
+            },
+          ]
+        : []),
+      {
+        id: 'review',
+        title: 'Check and borrow',
+        answer: '',
+        ok: !problem,
+        body: (
+          <div className="deck-review" data-tour="borrow-summary">
+            <div className="review-head">
+              <Coin asset={asset} size={32} />
+              <span>
+                <strong>{money(amount, asset)}</strong>
+                <span className="muted">
+                  against {money(collateral, market)}
+                  {option ? `, due ${weekday(option.due)}` : ''}
+                </span>
+              </span>
+            </div>
+            {costLead}
+            {costLines}
+            {problemLine}
+            {goButton}
+          </div>
+        ),
+      },
+    ];
+    const last = steps.length - 1;
+    return (
+      <section className="panel panel-stepped" aria-labelledby="borrow-title">
+        <div className="panel-col">
+          <h2 id="borrow-title" className="panel-title deck-title">
+            Borrow
+            <span className="panel-sub">Borrow against collateral at an APR fixed for this loan term. A renewal gets a new quote.</span>
+          </h2>
+          <Deck steps={steps} at={stepAt} onAt={setStepAt} tour="borrow-next" />
+        </div>
+        <aside className="summary summary-fill" aria-label="What it costs" data-tour="borrow-summary">
+          <p className="summary-kicker">Your loan</p>
+          <Line label="Borrow" value={amount > 0 ? money(amount, asset) : '—'} />
+          <Line label="Collateral" value={stepAt > 0 && collateral > 0 ? money(collateral, market) : '—'} />
+          <Line label="LTV" value={stepAt > 0 && ltv > 0 ? `${Math.round(ltv * 100)}%` : '—'} />
+          <Line label="Maturity" value={stepAt >= 2 && option ? weekday(option.due) : '—'} />
+          <Line label="Fixed APR" value={stepAt >= 2 && option && filled > 0 ? pct(option.rate) : '—'} />
+          <div className="sum-lead">
+            <span className="summary-kicker">You receive now</span>
+            <strong className="sum-big">{stepAt >= 2 && option && amount > 0 ? money(getNow, asset) : '—'}</strong>
+          </div>
+        </aside>
+      <div className="mobile-cta">
+        <span>
+          {option && !problem ? (
+            filled > 0 ? (
+              <>
+                Repay <strong>{money(option.repay, asset)}</strong> by {day(option.due)}
+              </>
+            ) : (
+              <>
+                You get <strong>{money(getNow, asset)}</strong> now
+              </>
+            )
+          ) : (
+            problem ?? ''
+          )}
+        </span>
+        <button type="button" className="btn btn-primary" data-tour="borrow-go" disabled={!!problem} onClick={() => setAsking(true)}>
+          {mode === 'offer' && !(filled > 0) ? 'Post offer' : 'Borrow'}
+        </button>
+      </div>
+
+      {asking && option && (
+        <Confirm
+          art="borrow"
+          title={filled > 0 ? 'Borrow' : 'Post an offer'}
+          big={money(borrowedNow > 0 ? borrowedNow : unfilled, asset)}
+          confirm={goLabel}
+          onClose={() => setAsking(false)}
+          onConfirm={() => {
+            const rows: Done['rows'] = [];
+            if (filled > 0) {
+              rows.push({ label: 'Fixed APR', value: pct(option.rate) });
+              rows.push({ label: unfilled > 0 ? 'Fixed part due' : 'Total due', value: money(option.repay, asset) });
+              rows.push({ label: 'Maturity', value: deadline(option.due) });
+              rows.push({ label: 'Grace deadline', value: deadline(graceEnd(option.due)) });
+            }
+            if (unfilled > 0 && mode === 'variable') rows.push({ label: 'On Project 0', value: `${money(unfilled, asset)}, Variable APR` });
+            if (unfilled > 0 && mode === 'offer') rows.push({ label: 'Offer waiting', value: `${money(unfilled, asset)} at up to ${pct(rateCap)}` });
+            rows.push({ label: 'Collateral locked', value: money(lockedNow, market) });
+            setDoneInfo({
+              title: getNow > 0 ? 'Borrowed' : 'Offer posted',
+              amount: money(borrowedNow > 0 ? borrowedNow : unfilled, asset),
+              text:
+                getNow > 0
+                  ? filled > 0
+                    ? `Received ${money(getNow, asset)} after a ${money(option.plan.fee, asset)} origination fee`
+                    : `Received ${money(getNow, asset)}`
+                  : 'It waits for Vaults to lend it',
+              rows,
+            });
+            return act((st) => borrow(st, market, YOU, amount, collateral, { asset, due: option.due }, { mode, rateCap, expires }));
+          }}
+          done={doneInfo}
+          doneAction={{ label: 'See it in Dashboard', run: onDone }}
+        >
+          {filled > 0 && (
+            <>
+              <Line label={<><Glyph name="banknote" size={15} /> {unfilled > 0 ? 'Principal from Vaults' : 'Principal'}</>} value={money(filled, asset)} />
+              <Line label={<><Glyph name="percent" size={15} /> Origination fee</>} value={`−${money(option.plan.fee, asset)}`} />
+              <Line label={<><Glyph name="wallet" size={15} /> You receive</>} value={money(option.receive, asset)} strong />
+              <Line label={<><Glyph name="percent" size={15} /> Fixed APR</>} value={pct(option.rate)} tone="pos" />
+              <Line label={<><Glyph name="trending-up" size={15} /> Interest to maturity</>} value={money(option.interest, asset)} />
+              <Line label={<><Glyph name="coins" size={15} /> Total due at maturity</>} value={money(option.repay, asset)} strong />
+            </>
+          )}
+          {unfilled > 0 && mode === 'variable' && <Line label={<><Glyph name="trending-up" size={15} /> On Project 0</>} value={`${money(unfilled, asset)} at ${pct(p0.bank?.borrowRate ?? 0)} Variable APR`} />}
+          {unfilled > 0 && mode === 'offer' && <Line label={<><Glyph name="hourglass" size={15} /> Offer</>} value={`${money(unfilled, asset)} at up to ${pct(rateCap)}`} />}
+          <Line label={<><Glyph name="lock" size={15} /> Collateral locked</>} value={money(lockedNow, market)} />
+          {filled > 0 ? (
+            <>
+              <Line label={<><Glyph name="calendar-clock" size={15} /> Maturity</>} value={deadline(option.due)} />
+              <Line label={<><Glyph name="clock" size={15} /> Grace deadline</>} value={deadline(graceEnd(option.due))} />
+              <p className="line-sub">
+                If the loan isn&apos;t repaid by then, a keeper sells only enough collateral to repay what is owed, plus a {feePct(s.fees.keeperFee)} keeper
+                fee and a {feePct(s.fees.resolutionFee)} resolution fee. The rest comes back to you.
+              </p>
+              <Line label={<><Glyph name="gauge" size={15} /> Liquidation LTV</>} value={ltvPct(option.liqLtv)} />
+              <p className="line-sub">
+                If debt ÷ collateral value reaches it at any time, a keeper sells only enough collateral to bring the loan back to its Maximum borrowing LTV
+                of {ltvPct(option.maxLtv)}, plus the same fees.
+              </p>
+              <p className="dialog-note">Repaying before maturity has an early repayment fee of {earlyShare} the interest left to maturity, paid to lenders.</p>
+            </>
+          ) : (
+            <p className="dialog-note">Cancel the offer any time from the Dashboard. The collateral it locks comes back.</p>
+          )}
+        </Confirm>
+      )}
+      </section>
+    );
+  }
+
+  return (
+    <section className="panel" aria-labelledby="borrow-title">
+      <div className="panel-col">
+        <div className="panel-main">
+          <h2 id="borrow-title" className="panel-title">
+            Borrow
+            <span className="panel-sub">Borrow against collateral at an APR fixed for this loan term. A renewal gets a new quote.</span>
+          </h2>
+
+          <div className="step">
+            <p className="step-label">
+              <span className="step-n">1</span>What do you want to borrow? <Hint tip="borrow-coin" />
+            </p>
+            {coinTiles}
+          </div>
+        </div>
+
+        {/* Collateral: how safe the loan is leads, then what backs it. */}
+        <div className="panel-main" data-tour="borrow-collateral">
+          <div className="step">
+            <p className="step-label">
+              <span className="step-n">2</span>What will you use as collateral?
+              <Hint tip="borrow-collateral" />
+            </p>
+            {ltvLead}
+            {collTiles}
+            {collField}
+            {collHow}
+          </div>
+        </div>
+
+        {/* When you repay: its own card, sliding in under the collateral. */}
+        <div className="panel-main slide-down">
+          <div className="step">
+            <p className="step-label">
+              <span className="step-n">3</span>Pick a maturity
+              <Hint tip="borrow-date" />
+            </p>
+            {dateCards}
+            {restBlock}
+          </div>
+        </div>
+      </div>
+
+      <aside className="summary" aria-label="What it costs" data-tour="borrow-summary">
+        {amountSlider}
+        {/* The one figure that matters, then a few short lines. Always the same rows, so nothing jumps. */}
+        {costLead}
+        {costLines}
+        {problemLine}
+        {goButton}
       </aside>
 
       <div className="mobile-cta">

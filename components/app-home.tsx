@@ -130,8 +130,8 @@ function Home() {
         </header>
 
         <main className="app-main">
-          {tab === 'lend' && <Lend key={intent?.n ?? 0} intent={intent} onDone={() => setTab('money')} />}
-          {tab === 'borrow' && <Borrow onDone={() => setTab('money')} />}
+          {tab === 'lend' && <Lend key={`${intent?.n ?? 0}-${pro}`} intent={intent} stepped={!pro} onDone={() => setTab('money')} />}
+          {tab === 'borrow' && <Borrow key={String(pro)} stepped={!pro} onDone={() => setTab('money')} />}
           {tab === 'money' && <Money go={setTab} pro={pro} />}
           {tab === 'vaults' && <AllVaults onLend={lendInto} go={setTab} />}
           {tab === 'mine' && <MyVaults />}
