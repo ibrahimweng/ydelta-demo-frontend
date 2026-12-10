@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { LendChoice } from '@/lib/views';
 import type { AssetId } from '@/lib/sim/types.ts';
 import { deposit } from '@/lib/sim/engine.ts';
 import { LOAN_ASSETS, YOU, daysLeft, earnedBy, lendChoices, paidByIfAskedNow, walletOf } from '@/lib/views';
@@ -9,7 +10,7 @@ import { useStore } from './store';
 import { Glyph } from './glyph';
 import { APR_VARIES, VaultDetails } from './vault-details';
 import { useTips } from './tips';
-import { AmountSlider, Coin, Confirm, Hint, Line, trim, unit, type Done } from './ui';
+import { AmountSlider, Coin, Confirm, Fold, Hint, Line, trim, unit, type Done } from './ui';
 
 const START_AMOUNT: Record<AssetId, number> = { USDC: 1000, SOL: 10, BTC: 0.01, JITOSOL: 5 };
 
@@ -28,19 +29,11 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
   const [amountText, setAmountText] = useState(trim(Math.min(START_AMOUNT[intent?.asset ?? 'USDC'], walletOf(s, intent?.asset ?? 'USDC'))));
   const [asking, setAsking] = useState(false);
   const [doneInfo, setDoneInfo] = useState<Done>({ title: 'Lent' });
-  // A new length folds the Vaults shut, then opens them again with the new ones.
-  const [pending, setPending] = useState<number | null>(null);
-  const fold = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(fold.current), []);
+  // A new length swaps the Vault card's contents in place: the card stays, nothing jumps.
   const pickTerm = (days: number) => {
-    if (days === termDays && pending === null) return;
-    setPending(days);
-    clearTimeout(fold.current);
-    fold.current = setTimeout(() => {
-      setTermDays(days);
-      setVaultId(null);
-      setPending(null);
-    }, 200);
+    if (days === termDays) return;
+    setTermDays(days);
+    setVaultId(null);
   };
 
   const terms = useMemo(() => lendChoices(s, asset), [s, asset]);
@@ -96,94 +89,74 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
 
   return (
     <section className="panel" aria-labelledby="lend-title">
-      <div className="panel-main">
-        <h2 id="lend-title" className="panel-title">
-          Lend
-          <span className="panel-sub">Lend an asset you don&apos;t need right now, at an Estimated lending APR.</span>
-        </h2>
+      <div className="panel-col">
+        <div className="panel-main">
+          <h2 id="lend-title" className="panel-title">
+            Lend
+            <span className="panel-sub">Lend an asset you don&apos;t need right now, at an Estimated lending APR.</span>
+          </h2>
 
-        <div className="step">
-          <p className="step-label">
-            <span className="step-n">1</span>What do you want to lend? <Hint tip="lend-coin" />
-          </p>
-          <div className="tiles" data-tour="lend-coin">
-            {LOAN_ASSETS.map((a) => (
-              <button key={a} type="button" className="tile" aria-pressed={a === asset} onClick={() => pickAsset(a)}>
-                <Coin asset={a} size={28} />
-                <span className="tile-name">{unit(a)}</span>
-                <span className="tile-hint">You have {money(walletOf(s, a), a)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="step">
-          <p className="step-label">
-            <span className="step-n">2</span>Select credit vault
-            <Hint tip="lend-vault" />
-          </p>
-          <div className="terms" data-tour="lend-term">
-            {terms.map((t) => {
-              // The Vault this tile stands for: the one picked, or the best open one.
-              const best = (t.termDays === term?.termDays ? choice : undefined) ?? t.options.find((o) => o.open) ?? t.options[0];
-              return (
-                <button
-                  key={t.termDays}
-                  type="button"
-                  className="term"
-                  aria-pressed={t.termDays === (pending ?? term?.termDays)}
-                  disabled={!best.open}
-                  onClick={() => pickTerm(t.termDays)}
-                >
-                  <span className="term-days">{t.termDays}-day term</span>
-                  <span className="term-rate">{pct(best.apr)}</span>
-                  <span className="term-meta">Estimated lending APR</span>
-                  <span className="term-total">{daysLeft(best.ends, s.now)}</span>
-                  <span className="term-sub">Matures {weekday(best.ends)}</span>
-                  <span className="term-sub">{best.deposited * s.prices[asset] < 0.005 ? 'No capital yet' : `${dollarsShort(best.deposited * s.prices[asset])} in this Vault`}</span>
+          <div className="step">
+            <p className="step-label">
+              <span className="step-n">1</span>What do you want to lend? <Hint tip="lend-coin" />
+            </p>
+            <div className="tiles tiles-slim" data-tour="lend-coin">
+              {LOAN_ASSETS.map((a) => (
+                <button key={a} type="button" className="tile" aria-pressed={a === asset} onClick={() => pickAsset(a)}>
+                  <Coin asset={a} size={24} />
+                  <span className="tile-name">{unit(a)}</span>
+                  <span className="tile-hint">{money(walletOf(s, a), a)}</span>
                 </button>
-              );
-            })}
-          </div>
-          {term && choice && (
-            <div className={`reveal${pending !== null ? ' is-shut' : ''}`} key={`${asset}-${term.termDays}`}>
-              <div className="reveal-in">
-                {term.options.length > 1 && (
-                  <div className="where">
-                    <p className="where-head" style={{ '--i': 0 } as React.CSSProperties}>
-                      {term.options.length} Vaults with a {term.termDays}-day term
-                    </p>
-                    <div className="where-list">
-                      {term.options.map((o, i) => (
-                        <button
-                          key={o.vault.id}
-                          type="button"
-                          className="where-row"
-                          style={{ '--i': i + 1 } as React.CSSProperties}
-                          aria-pressed={o.vault.id === choice.vault.id}
-                          disabled={!o.open}
-                          onClick={() => setVaultId(o.vault.id)}
-                        >
-                          <span className="where-id">
-                            <span>{o.vault.name}</span>
-                            <span className="muted">Curator {o.curator}</span>
-                          </span>
-                          <span className="muted where-meta">
-                            {o.open ? `Idle venue: ${o.venue} · ${o.deposited * s.prices[asset] < 0.005 ? 'No capital yet' : `${dollarsShort(o.deposited * s.prices[asset])} in it`} · matures ${day(o.ends)}` : 'Full'}
-                          </span>
-                          <span className="tone-pos">{pct(o.apr)}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div style={{ '--i': term.options.length + 1 } as React.CSSProperties}>
-                  <VaultDetails vault={choice.vault} />
-                </div>
-              </div>
+              ))}
             </div>
-          )}
+          </div>
+
+          <div className="step">
+            <p className="step-label">
+              <span className="step-n">2</span>Select credit vault
+              <Hint tip="lend-vault" />
+            </p>
+            <div className="terms" data-tour="lend-term">
+              {terms.map((t) => {
+                // The Vault this tile stands for: the one picked, or the best open one.
+                const best = (t.termDays === term?.termDays ? choice : undefined) ?? t.options.find((o) => o.open) ?? t.options[0];
+                return (
+                  <button
+                    key={t.termDays}
+                    type="button"
+                    className="term"
+                    aria-pressed={t.termDays === term?.termDays}
+                    disabled={!best.open}
+                    onClick={() => pickTerm(t.termDays)}
+                  >
+                    <span className="term-days">{t.termDays}-day term</span>
+                    <span className="term-rate">{pct(best.apr)}</span>
+                    <span className="term-when">
+                      <span>Matures {day(best.ends)}</span>
+                      <span className="term-left">{daysLeft(best.ends, s.now)}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
+
+        {/* The picked term's Vaults: their own card, sliding down under the choices. */}
+        {term && choice && (
+          <div className="panel-main vault-pick slide-down" data-tour="lend-vault">
+            <VaultPill
+              options={term.options}
+              picked={choice.vault.id}
+              asset={asset}
+              termDays={term.termDays}
+              onPick={setVaultId}
+            />
+            <div className="swap" key={`${asset}-${choice.vault.id}`}>
+              <VaultDetails vault={choice.vault} head={false} />
+            </div>
+          </div>
+        )}
       </div>
 
       <aside className="summary" aria-label="What you get" data-tour="lend-summary">
@@ -201,38 +174,42 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
           max={Math.min(have, choice?.open ? choice.room : have)}
           note={`Your wallet has ${money(have, asset)}.`}
         />
-        {choice && amount <= 0 && <p className="muted small">Slide or type an amount to see what it earns.</p>}
-        {choice && amount > 0 && (
-          <>
-            <Line
-              label={
-                <>
-                  Estimated lending APR <Hint tip="lend-rate" />
-                </>
-              }
-              value={pct(choice.apr)}
-              tone="pos"
-            />
-            <p className="line-sub">{APR_VARIES}</p>
-            <Line label={<>By maturity, {weekday(choice.ends)} <Hint tip="lend-earned" /></>} value={`about +${money(earned, asset)}`} />
-            <Line
-              label={
-                <>
-                  Request withdrawal <Hint tip="lend-takeout" />
-                </>
-              }
-              value="Any time"
-            />
-            <p className="line-sub">
-              Estimated ready to withdraw by {weekday(payBy)}, as loans are repaid or recovered and as liquidity frees up.
-            </p>
-            <p className="summary-note">
-              Borrowers post more collateral than they borrow. If a loan reaches its Liquidation LTV or misses its grace deadline, a keeper sells part of
-              its collateral to repay the Vault.
-            </p>
-          </>
-        )}
-        {problem && amount > 0 && <p className="summary-problem">{problem}</p>}
+        {/* The one figure that matters, then a few short lines. Always the same rows, so nothing jumps. */}
+        <div className="sum-lead">
+          <span className="summary-kicker">
+            {choice ? <>By maturity, {weekday(choice.ends)}</> : 'By maturity'} <Hint tip="lend-earned" />
+          </span>
+          <strong className="sum-big tone-pos">{choice && amount > 0 ? `+${money(earned, asset)}` : '—'}</strong>
+          <span className="sum-sub">{amount > 0 ? 'about, at today\'s Estimated lending APR' : 'Slide or type an amount to see what it earns.'}</span>
+        </div>
+        <Line
+          label={
+            <>
+              Estimated lending APR <Hint tip="lend-rate" />
+            </>
+          }
+          value={choice ? pct(choice.apr) : '—'}
+          tone="pos"
+        />
+        <Line
+          label={
+            <>
+              Request withdrawal <Hint tip="lend-takeout" />
+            </>
+          }
+          value="Any time"
+        />
+        <Fold label="How it works">
+          <p className="line-sub">{APR_VARIES}</p>
+          <p className="line-sub">
+            {choice ? <>Estimated ready to withdraw by {weekday(payBy)}, </> : 'Withdrawals are paid '}as loans are repaid or recovered and as liquidity frees up.
+          </p>
+          <p className="summary-note">
+            Borrowers post more collateral than they borrow. If a loan reaches its Liquidation LTV or misses its grace deadline, a keeper sells part of its
+            collateral to repay the Vault.
+          </p>
+        </Fold>
+        <p className="summary-problem sum-problem">{problem && amount > 0 ? problem : '\u00a0'}</p>
         <button type="button" className="btn btn-primary btn-block" data-tour="lend-go" disabled={!!problem} onClick={() => setAsking(true)}>
           {problem && amount <= 0 ? 'Enter an amount' : `Lend ${money(amount, asset)}`}
         </button>
@@ -295,5 +272,93 @@ export function Lend({ onDone, intent }: { onDone: () => void; intent?: LendInte
         </Confirm>
       )}
     </section>
+  );
+}
+
+/**
+ * The picked Vault, as a pill. Tap it and every Vault with this term drops
+ * down over the page (it does not push anything), each with its APR.
+ */
+function VaultPill({
+  options,
+  picked,
+  asset,
+  termDays,
+  onPick,
+}: {
+  options: LendChoice[];
+  picked: string;
+  asset: AssetId;
+  termDays: number;
+  onPick: (id: string) => void;
+}) {
+  const { state: s } = useStore();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const cur = options.find((o) => o.vault.id === picked) ?? options[0];
+  const many = options.length > 1;
+  return (
+    <div className="vpill-row">
+      <div className="vpill-wrap" ref={box}>
+        <button
+          type="button"
+          className="vpill"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          disabled={!many}
+          onClick={() => setOpen((x) => !x)}
+        >
+          <Coin asset={asset} size={22} />
+          <span className="vpill-name">
+            <strong>{cur.vault.name}</strong>
+            <span className="muted">Curator {cur.curator}</span>
+          </span>
+          {many && <Glyph name="chevron-down" size={16} />}
+        </button>
+        <div className={`vmenu${open ? ' is-open' : ''}`} role="listbox" aria-label={`Vaults with a ${termDays}-day term`}>
+          {options.map((o) => (
+            <button
+              key={o.vault.id}
+              type="button"
+              role="option"
+              aria-selected={o.vault.id === picked}
+              className="vmenu-row"
+              disabled={!o.open}
+              tabIndex={open ? 0 : -1}
+              onClick={() => {
+                onPick(o.vault.id);
+                setOpen(false);
+              }}
+            >
+              <span className="vmenu-id">
+                <strong>{o.vault.name}</strong>
+                <span className="muted">
+                  {o.open
+                    ? `${o.venue} · ${o.deposited * s.prices[asset] < 0.005 ? 'no capital yet' : `${dollarsShort(o.deposited * s.prices[asset])} in it`} · matures ${day(o.ends)}`
+                    : 'Full'}
+                </span>
+              </span>
+              <span className="tone-pos vmenu-apr">{pct(o.apr)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <span className="vpill-count muted">
+        {many ? `${options.length} Vaults with a ${termDays}-day term` : `The only ${termDays}-day Vault`}
+      </span>
+    </div>
   );
 }

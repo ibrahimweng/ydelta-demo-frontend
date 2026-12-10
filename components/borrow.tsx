@@ -9,7 +9,7 @@ import { day, deadline, inDays, money, parseAmount, pct, weekday } from '@/lib/f
 import { useStore } from './store';
 import { Glyph } from './glyph';
 import { useTips } from './tips';
-import { AmountField, AmountSlider, Coin, Confirm, Hint, Line, trim, unit, type Done } from './ui';
+import { AmountField, AmountSlider, Coin, Confirm, Fold, Hint, Line, trim, unit, type Done } from './ui';
 
 /** What a new loan starts at: half of what you put up, well inside every Vault's limit. */
 const START_LTV = 0.5;
@@ -150,197 +150,238 @@ function NewLoan({ onDone }: { onDone: () => void }) {
     setCapPick(null);
   };
 
+  const liq = option?.liqLtv ?? 0;
+  const ltvTone = ltv <= 0 ? '' : maxLtv > 0 && ltv > maxLtv + 1e-9 ? 'neg' : maxLtv > 0 && ltv > maxLtv * 0.85 ? 'warn' : 'pos';
+  // The meter's scale: a little past the Liquidation LTV, so all three marks fit.
+  const scale = Math.max(liq || maxLtv || 0.8, ltv, 0.01) * 1.12;
+  const at = (x: number) => `${Math.min(100, (x / scale) * 100)}%`;
+
   return (
     <section className="panel" aria-labelledby="borrow-title">
-      <div className="panel-main">
-        <h2 id="borrow-title" className="panel-title">
-          Borrow
-          <span className="panel-sub">Borrow against collateral at an APR fixed for this loan term. A renewal gets a new quote.</span>
-        </h2>
+      <div className="panel-col">
+        <div className="panel-main">
+          <h2 id="borrow-title" className="panel-title">
+            Borrow
+            <span className="panel-sub">Borrow against collateral at an APR fixed for this loan term. A renewal gets a new quote.</span>
+          </h2>
 
-        <div className="step">
-          <p className="step-label">
-            <span className="step-n">1</span>What do you want to borrow? <Hint tip="borrow-coin" />
-          </p>
-          <div className="tiles" data-tour="borrow-coin">
-            {LOAN_ASSETS.map((a) => (
-              <button key={a} type="button" className="tile" aria-pressed={a === asset} onClick={() => pickAsset(a)}>
-                <Coin asset={a} size={28} />
-                <span className="tile-name">{unit(a)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="step" data-tour="borrow-collateral">
-          <p className="step-label">
-            <span className="step-n">2</span>What will you use as collateral?
-            <Hint tip="borrow-collateral" />
-          </p>
-          <div className="tiles tiles-4">
-            {collaterals.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className="tile"
-                aria-pressed={c === market}
-                onClick={() => {
-                  setMarket(c);
-                  setCollEdited(false);
-                  setDue(null);
-                }}
-              >
-                <Coin asset={c} size={24} />
-                <span className="tile-name">{unit(c)}</span>
-                <span className="tile-hint">You have {money(walletOf(s, c), c)}</span>
-              </button>
-            ))}
-          </div>
-          <AmountField
-            id="borrow-collateral"
-            label="Collateral amount"
-            value={collText}
-            onChange={(v) => {
-              setCollEdited(true);
-              setCollText(v);
-            }}
-            asset={market}
-            max={haveColl}
-            note={
-              collateral > 0 ? (
-                <>
-                  Worth {money(collValue, 'USDC', { cents: false })}. Your LTV is <strong>{Math.round(ltv * 100)}%</strong>
-                  {maxLtv > 0 && <>. This quote&apos;s Maximum borrowing LTV is {ltvPct(maxLtv)}</>}.
-                </>
-              ) : undefined
-            }
-          />
-        </div>
-
-        <div className="step">
-          <p className="step-label">
-            <span className="step-n">3</span>Pick a maturity
-            <Hint tip="borrow-date" />
-          </p>
-          {options.length ? (
-            <div className="dstrip" role="radiogroup" aria-label="Maturity" data-tour="borrow-dates">
-              {options.map((o) => (
-                <button key={o.due} type="button" role="radio" aria-checked={o === option} className="dchip" onClick={() => {
-                    setDue(o.due);
-                    setCapPick(null);
-                  }}>
-                  <span className="cal">
-                    <span>{new Date(o.due).toLocaleString('en-US', { month: 'short' }).toUpperCase()}</span>
-                    <strong>{new Date(o.due).getDate()}</strong>
-                  </span>
-                  <span className="dchip-rate">{pct(o.rate)}</span>
-                  <span className="dchip-in">{inDays(o.due, s.now)}</span>
-                  <span className="dchip-cost">
-                    {o.unfilled ? (
-                      <span className="badge badge-warn">{o.filled > 0 ? `${Math.round((o.filled / amount) * 100)}% from Vaults` : 'Offer or variable'}</span>
-                    ) : (
-                      `${money(o.interest, asset)} interest`
-                    )}
-                  </span>
-                  {!o.unfilled && o.rate === lowest && <span className="badge">Lowest APR</span>}
+          <div className="step">
+            <p className="step-label">
+              <span className="step-n">1</span>What do you want to borrow? <Hint tip="borrow-coin" />
+            </p>
+            <div className="tiles tiles-slim" data-tour="borrow-coin">
+              {LOAN_ASSETS.map((a) => (
+                <button key={a} type="button" className="tile" aria-pressed={a === asset} onClick={() => pickAsset(a)}>
+                  <Coin asset={a} size={24} />
+                  <span className="tile-name">{unit(a)}</span>
+                  <span className="tile-hint">Repay in {unit(a)}</span>
                 </button>
               ))}
             </div>
-          ) : (
-            <p className="empty-line">{problem ?? 'No dates available.'}</p>
-          )}
-          {option && (
-            <div className="vfold">
-              <button type="button" className="vfold-head" aria-expanded={showVaults} onClick={() => setShowVaults((x) => !x)}>
-                <span>
-                  Credit vaults <Hint tip="borrow-vaults" />
+          </div>
+        </div>
+
+        {/* Collateral: how safe the loan is leads, then what backs it. */}
+        <div className="panel-main" data-tour="borrow-collateral">
+          <div className="step">
+            <p className="step-label">
+              <span className="step-n">2</span>What will you use as collateral?
+              <Hint tip="borrow-collateral" />
+            </p>
+            <div className="ltv-lead">
+              <div className="ltv-top">
+                <span className="ltv-cell">
+                  <span className="vdetail-k">Your LTV</span>
+                  <strong className={`ltv-big${ltvTone ? ` tone-${ltvTone}` : ''}`}>{ltv > 0 ? `${Math.round(ltv * 100)}%` : '—'}</strong>
                 </span>
-                <span className="muted">
-                  {option.plan.fills.length > 1 ? `${option.plan.fills.length} Vaults lend it` : 'One Vault lends all of it'}
-                  <Glyph name="chevron-down" size={16} />
+                <span className="ltv-cell ltv-worth">
+                  <span className="vdetail-k">Collateral worth</span>
+                  <strong>{collateral > 0 ? money(collValue, 'USDC', { cents: false }) : '—'}</strong>
                 </span>
-              </button>
-              <div className={`fold${showVaults ? ' is-open' : ''}`}>
-                <div className="fold-in">
-                  <VaultSplit asset={asset} market={market} due={option.due} plan={option.plan} amount={amount} />
-                </div>
+              </div>
+              <div className="ltv-meter" aria-hidden>
+                <span className={`ltv-fill${ltvTone ? ` ltv-fill-${ltvTone}` : ''}`} style={{ width: at(ltv) }} />
+                {maxLtv > 0 && <span className="ltv-mark" style={{ left: at(maxLtv) }} />}
+                {liq > 0 && <span className="ltv-mark ltv-mark-liq" style={{ left: at(liq) }} />}
+              </div>
+              <div className="ltv-keys">
+                {maxLtv > 0 && (
+                  <span>
+                    <i className="ltv-dot" /> Maximum borrowing LTV {ltvPct(maxLtv)}
+                  </span>
+                )}
+                {liq > 0 && (
+                  <span>
+                    <i className="ltv-dot ltv-dot-liq" /> Liquidation LTV {ltvPct(liq)}
+                  </span>
+                )}
               </div>
             </div>
-          )}
-          {option && unfilled > 0 && (
-            <div className="rest reveal" key={`${option.due}-${asset}-${market}`} data-tour="borrow-rest">
-              <div className="reveal-in">
-                <p className="rest-head" style={{ '--i': 0 } as React.CSSProperties}>
-                  {filled > 0 ? (
-                    <>
-                      Vaults lend <strong>{money(filled, asset)}</strong> for this date. The other <strong>{money(unfilled, asset)}</strong>:
-                    </>
-                  ) : (
-                    <>
-                      No Vault has money for this date right now. Your <strong>{money(unfilled, asset)}</strong>:
-                    </>
-                  )}
-                  <Hint tip="borrow-rest" />
-                </p>
-                <div className="rest-choices" role="radiogroup" aria-label="The rest">
-                  <button type="button" role="radio" className="choice rest-choice" style={{ '--i': 1 } as React.CSSProperties} aria-checked={restMode === 'variable'} disabled={!!p0.why} onClick={() => setRestMode('variable')}>
-                    <span className="rest-title">Borrow it now, variable</span>
-                    <span className="rest-sub">{p0.why ?? `${pct(p0.bank!.borrowRate)} Variable APR today on Project 0. Fix it later.`}</span>
+            <div className="tiles tiles-slim">
+              {collaterals.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className="tile"
+                  aria-pressed={c === market}
+                  onClick={() => {
+                    setMarket(c);
+                    setCollEdited(false);
+                    setDue(null);
+                  }}
+                >
+                  <Coin asset={c} size={24} />
+                  <span className="tile-name">{unit(c)}</span>
+                  <span className="tile-hint">{money(walletOf(s, c), c)}</span>
+                </button>
+              ))}
+            </div>
+            <AmountField
+              id="borrow-collateral"
+              label="Collateral amount"
+              value={collText}
+              onChange={(v) => {
+                setCollEdited(true);
+                setCollText(v);
+              }}
+              asset={market}
+              max={haveColl}
+            />
+            <p className="coll-how">
+              <Glyph name="lock" size={15} />
+              <span>
+                Locked while the loan is open and returned when you repay.
+                {liq > 0 ? ` Part of it is sold only if your LTV reaches ${ltvPct(liq)}, or if you miss the grace deadline.` : ''}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        {/* When you repay: its own card, sliding in under the collateral. */}
+        <div className="panel-main slide-down">
+          <div className="step">
+            <p className="step-label">
+              <span className="step-n">3</span>Pick a maturity
+              <Hint tip="borrow-date" />
+            </p>
+            {options.length ? (
+              <div className="dstrip" role="radiogroup" aria-label="Maturity" data-tour="borrow-dates">
+                {options.map((o) => (
+                  <button key={o.due} type="button" role="radio" aria-checked={o === option} className="dchip dcard" onClick={() => {
+                      setDue(o.due);
+                      setCapPick(null);
+                    }}>
+                    <span className="dchip-rate">{pct(o.rate)}</span>
+                    <span className="dchip-date">
+                      {day(o.due)} · {inDays(o.due, s.now)}
+                    </span>
+                    <span className="dchip-cost">
+                      {o.unfilled ? (
+                        <span className="badge badge-warn">{o.filled > 0 ? `${Math.round((o.filled / amount) * 100)}% from Vaults` : 'Offer or variable'}</span>
+                      ) : (
+                        `${money(o.interest, asset)} interest`
+                      )}
+                    </span>
+                    {!o.unfilled && o.rate === lowest && <span className="badge">Lowest APR</span>}
                   </button>
-                  <button type="button" role="radio" className="choice rest-choice" style={{ '--i': 2 } as React.CSSProperties} aria-checked={restMode === 'offer'} onClick={() => setRestMode('offer')}>
-                    <span className="rest-title">Post an offer</span>
-                    <span className="rest-sub">Waits for Vaults to lend it, at your rate.</span>
-                  </button>
-                  <button type="button" role="radio" className="choice rest-choice" style={{ '--i': 3 } as React.CSSProperties} aria-checked={restMode === 'drop'} disabled={!(filled > 0)} onClick={() => setRestMode('drop')}>
-                    <span className="rest-title">Only what Vaults have</span>
-                    <span className="rest-sub">{filled > 0 ? `Borrow ${money(filled, asset)}.` : 'Vaults have nothing for this date.'}</span>
-                  </button>
-                </div>
-                <div className={`fold${restMode === 'offer' ? ' is-open' : ''}`}>
+                ))}
+              </div>
+            ) : (
+              <p className="empty-line">{problem ?? 'No dates available.'}</p>
+            )}
+            {option && (
+              <div className="vfold">
+                <button type="button" className="vfold-head" aria-expanded={showVaults} onClick={() => setShowVaults((x) => !x)}>
+                  <span>
+                    Credit vaults <Hint tip="borrow-vaults" />
+                  </span>
+                  <span className="muted">
+                    {option.plan.fills.length > 1 ? `${option.plan.fills.length} Vaults lend it` : 'One Vault lends all of it'}
+                    <Glyph name="chevron-down" size={16} />
+                  </span>
+                </button>
+                <div className={`fold${showVaults ? ' is-open' : ''}`}>
                   <div className="fold-in">
-                    <div className="offer-form">
-                      <div className="offer-rate-row">
-                        <span>
-                          Most you&apos;ll pay <Hint tip="b-offer-rate" />
-                        </span>
-                        <span className="stepper">
-                          <button type="button" aria-label="Lower" onClick={() => setCapPick(Math.max(0.001, Math.round((rateCap - 0.001) * 1000) / 1000))}>
-                            −
-                          </button>
-                          <strong className={`tone-${odds.tone}`}>{pct(rateCap)}</strong>
-                          <button type="button" aria-label="Higher" onClick={() => setCapPick(Math.min(0.6, Math.round((rateCap + 0.001) * 1000) / 1000))}>
-                            +
-                          </button>
-                        </span>
-                      </div>
-                      <p className={`offer-odds tone-${odds.tone}`}>
-                        <span className="dot" aria-hidden /> {odds.word}
-                        {quoteNow !== null && <span className="muted"> · Vaults quote {pct(quoteNow)} now</span>}
-                      </p>
-                      <div className="offer-ends">
-                        <span>
-                          Ends <Hint tip="b-offer-ends" />
-                        </span>
-                        <span className="chips" role="radiogroup" aria-label="Offer ends">
-                          {(
-                            [
-                              ['1d', 'In 1 day'],
-                              ['7d', 'In 7 days'],
-                              ['due', 'At maturity'],
-                            ] as const
-                          ).map(([k, label]) => (
-                            <button key={k} type="button" role="radio" className="chip" aria-checked={ends === k} onClick={() => setEnds(k)}>
-                              {label}
+                    <VaultSplit asset={asset} market={market} due={option.due} plan={option.plan} amount={amount} />
+                  </div>
+                </div>
+              </div>
+            )}
+            {option && unfilled > 0 && (
+              <div className="rest reveal" key={`${option.due}-${asset}-${market}`} data-tour="borrow-rest">
+                <div className="reveal-in">
+                  <p className="rest-head" style={{ '--i': 0 } as React.CSSProperties}>
+                    {filled > 0 ? (
+                      <>
+                        Vaults lend <strong>{money(filled, asset)}</strong> for this date. The other <strong>{money(unfilled, asset)}</strong>:
+                      </>
+                    ) : (
+                      <>
+                        No Vault has money for this date right now. Your <strong>{money(unfilled, asset)}</strong>:
+                      </>
+                    )}
+                    <Hint tip="borrow-rest" />
+                  </p>
+                  <div className="rest-choices" role="radiogroup" aria-label="The rest">
+                    <button type="button" role="radio" className="choice rest-choice" style={{ '--i': 1 } as React.CSSProperties} aria-checked={restMode === 'variable'} disabled={!!p0.why} onClick={() => setRestMode('variable')}>
+                      <span className="rest-title">Borrow it now, variable</span>
+                      <span className="rest-sub">{p0.why ?? `${pct(p0.bank!.borrowRate)} Variable APR today on Project 0. Fix it later.`}</span>
+                    </button>
+                    <button type="button" role="radio" className="choice rest-choice" style={{ '--i': 2 } as React.CSSProperties} aria-checked={restMode === 'offer'} onClick={() => setRestMode('offer')}>
+                      <span className="rest-title">Post an offer</span>
+                      <span className="rest-sub">Waits for Vaults to lend it, at your rate.</span>
+                    </button>
+                    <button type="button" role="radio" className="choice rest-choice" style={{ '--i': 3 } as React.CSSProperties} aria-checked={restMode === 'drop'} disabled={!(filled > 0)} onClick={() => setRestMode('drop')}>
+                      <span className="rest-title">Only what Vaults have</span>
+                      <span className="rest-sub">{filled > 0 ? `Borrow ${money(filled, asset)}.` : 'Vaults have nothing for this date.'}</span>
+                    </button>
+                  </div>
+                  <div className={`fold${restMode === 'offer' ? ' is-open' : ''}`}>
+                    <div className="fold-in">
+                      <div className="offer-form">
+                        <div className="offer-rate-row">
+                          <span>
+                            Most you&apos;ll pay <Hint tip="b-offer-rate" />
+                          </span>
+                          <span className="stepper">
+                            <button type="button" aria-label="Lower" onClick={() => setCapPick(Math.max(0.001, Math.round((rateCap - 0.001) * 1000) / 1000))}>
+                              −
                             </button>
-                          ))}
-                        </span>
+                            <strong className={`tone-${odds.tone}`}>{pct(rateCap)}</strong>
+                            <button type="button" aria-label="Higher" onClick={() => setCapPick(Math.min(0.6, Math.round((rateCap + 0.001) * 1000) / 1000))}>
+                              +
+                            </button>
+                          </span>
+                        </div>
+                        <p className={`offer-odds tone-${odds.tone}`}>
+                          <span className="dot" aria-hidden /> {odds.word}
+                          {quoteNow !== null && <span className="muted"> · Vaults quote {pct(quoteNow)} now</span>}
+                        </p>
+                        <div className="offer-ends">
+                          <span>
+                            Ends <Hint tip="b-offer-ends" />
+                          </span>
+                          <span className="chips" role="radiogroup" aria-label="Offer ends">
+                            {(
+                              [
+                                ['1d', 'In 1 day'],
+                                ['7d', 'In 7 days'],
+                                ['due', 'At maturity'],
+                              ] as const
+                            ).map(([k, label]) => (
+                              <button key={k} type="button" role="radio" className="chip" aria-checked={ends === k} onClick={() => setEnds(k)}>
+                                {label}
+                              </button>
+                            ))}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
@@ -359,33 +400,49 @@ function NewLoan({ onDone }: { onDone: () => void }) {
           max={maxBorrow}
           note={maxBorrow > 0 ? `Up to ${money(maxBorrow, asset)} against ${collEdited ? 'this collateral' : `your ${unit(market)}`}, at a ${ltvPct(maxLtv)} Maximum borrowing LTV.` : `You have no ${unit(market)} to use as collateral.`}
         />
-        {option && (
-          <>
-            {unfilled > 0 && filled > 0 && <Line label="From Vaults, Fixed APR" value={money(filled, asset)} />}
-            {unfilled > 0 && mode === 'variable' && <Line label="On Project 0, Variable APR" value={`${money(unfilled, asset)} at ${pct(p0.bank?.borrowRate ?? 0)}`} />}
-            {unfilled > 0 && mode === 'offer' && <Line label="Offer, waiting" value={`${money(unfilled, asset)} at up to ${pct(rateCap)}`} />}
-            {filled > 0 && <Line label={<>Origination fee <Hint tip="b-fee" /></>} value={`−${money(option.plan.fee, asset)}`} />}
-            <Line label="You receive now" value={money(getNow, asset)} strong />
-            {filled > 0 && (
+        {/* The one figure that matters, then a few short lines. Always the same rows, so nothing jumps. */}
+        <div className="sum-lead">
+          <span className="summary-kicker">You receive now</span>
+          <strong className="sum-big">{option && amount > 0 ? money(getNow, asset) : '—'}</strong>
+          <span className="sum-sub">
+            {option && filled > 0 ? (
               <>
-                <Line label={<>Fixed APR <Hint tip="b-rate" /></>} value={pct(option.rate)} tone="pos" />
-                <Line label="Interest to maturity" value={money(option.interest, asset)} />
-                <Line label={<>{unfilled > 0 ? 'Fixed part due' : 'Total due'} {weekday(option.due)} <Hint tip="b-repay" /></>} value={money(option.repay, asset)} strong />
+                Repay {money(option.repay, asset)}
+                {unfilled > 0 ? ' for the fixed part' : ''} by {weekday(option.due)}
               </>
+            ) : option && amount > 0 ? (
+              'Nothing fixed yet for this date'
+            ) : (
+              'Pick an amount and a date'
             )}
-            <Line label={<>Collateral locked <Hint tip="b-locked" /></>} value={money(lockedNow, market)} />
-            {filled > 0 && (
-              <>
-                <Line label={<>Liquidation LTV <Hint tip="b-sale" /></>} value={ltvPct(option.liqLtv)} />
-                <p className="summary-note">
-                  Reached if {unit(market)} falls to {money(sell, 'USDC')} ({Math.round(drop * 100)}% lower). Repay by the grace deadline, 24 hours after
-                  maturity, or a keeper sells collateral to repay what is owed.
-                </p>
-              </>
-            )}
-          </>
+          </span>
+        </div>
+        <Line label={<>Fixed APR <Hint tip="b-rate" /></>} value={option && filled > 0 ? pct(option.rate) : '—'} />
+        <Line label="Interest to maturity" value={option && filled > 0 ? money(option.interest, asset) : '—'} />
+        <Line label={<>Collateral locked <Hint tip="b-locked" /></>} value={option ? money(lockedNow, market) : '—'} />
+        {option && unfilled > 0 && (
+          <div className="sum-split">
+            {filled > 0 && <Line label="From Vaults, Fixed APR" value={money(filled, asset)} />}
+            {mode === 'variable' && <Line label="On Project 0, Variable APR" value={`${money(unfilled, asset)} at ${pct(p0.bank?.borrowRate ?? 0)}`} />}
+            {mode === 'offer' && <Line label="Offer, waiting" value={`${money(unfilled, asset)} at up to ${pct(rateCap)}`} />}
+          </div>
         )}
-        {problem && amount > 0 && <p className="summary-problem">{problem}</p>}
+        <Fold label="How it works">
+          {option && filled > 0 ? (
+            <>
+              <Line label={<>Origination fee <Hint tip="b-fee" /></>} value={`−${money(option.plan.fee, asset)}`} />
+              <Line label={<>{unfilled > 0 ? 'Fixed part due' : 'Total due'} {weekday(option.due)} <Hint tip="b-repay" /></>} value={money(option.repay, asset)} />
+              <Line label={<>Liquidation LTV <Hint tip="b-sale" /></>} value={ltvPct(option.liqLtv)} />
+              <p className="summary-note">
+                Reached if {unit(market)} falls to {money(sell, 'USDC')} ({Math.round(drop * 100)}% lower). Repay by the grace deadline, 24 hours after
+                maturity, or a keeper sells collateral to repay what is owed.
+              </p>
+            </>
+          ) : (
+            <p className="line-sub">Your collateral stays locked until you repay. Your APR is fixed until the date you pick.</p>
+          )}
+        </Fold>
+        <p className="summary-problem sum-problem">{problem && amount > 0 ? problem : ' '}</p>
         <button type="button" className="btn btn-primary btn-block" data-tour="borrow-go" disabled={!!problem} onClick={() => setAsking(true)}>
           {amount <= 0 ? 'Enter an amount' : goLabel}
         </button>

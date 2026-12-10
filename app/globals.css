@@ -9541,3 +9541,683 @@ body:has(.landing) {
     gap: var(--s-2);
   }
 }
+
+/* ── Update 19: calm Lend and Borrow pages ───────────────────────────────── */
+
+/* The page never shifts sideways when a scrollbar comes or goes: its room is always kept. */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* The left side of an action page: one card per step, stacked. */
+.panel-col {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* A card that slides down into place the first time it appears. */
+.slide-down {
+  animation: slide-down 380ms var(--ease) backwards;
+}
+
+@keyframes slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+    clip-path: inset(0 0 100% 0 round 10px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 10px);
+  }
+}
+
+/* New contents swap in place: a quick fade, no change of size. */
+.swap {
+  animation: swap-in 260ms var(--ease) backwards;
+}
+
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* Coin tiles: compact, one line of name and balance. */
+.app .tiles-slim .tile {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 0;
+  padding: 12px 14px;
+}
+
+.app .tiles-slim .tile .coin {
+  grid-row: span 2;
+}
+
+.app .tiles-slim .tile-name {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.app .tiles-slim .tile-hint {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+/* Term cards: the APR leads, one quiet line under it. */
+.app .terms .term {
+  gap: 4px;
+  padding: 14px 16px;
+}
+
+.app .term-days {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.app .term-rate {
+  font-size: 26px;
+  line-height: 1.15;
+}
+
+.term-when {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* The Vault card: a pill to pick the Vault, then its details. */
+.app .vault-pick {
+  gap: 20px;
+}
+
+.vpill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.vpill-wrap {
+  position: relative;
+}
+
+.vpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-control);
+  color: var(--text);
+  text-align: left;
+  transition:
+    background 160ms var(--ease),
+    border-color 160ms var(--ease);
+}
+
+.vpill:hover:not(:disabled),
+.vpill[aria-expanded='true'] {
+  border-color: rgba(167, 151, 255, 0.5);
+  background: var(--bg-selected);
+}
+
+.vpill:disabled {
+  cursor: default;
+}
+
+.vpill-name {
+  display: grid;
+  line-height: 1.25;
+}
+
+.vpill-name strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.vpill-name .muted {
+  font-size: 12px;
+}
+
+.vpill .glyph {
+  color: var(--text-3);
+  transition: transform 200ms var(--ease);
+}
+
+.vpill[aria-expanded='true'] .glyph {
+  transform: rotate(180deg);
+}
+
+.vpill-count {
+  font-size: 13px;
+}
+
+/* The list drops down over the page: it pushes nothing. */
+.vmenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  width: min(420px, calc(100vw - 48px));
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #222121;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: top left;
+  transition:
+    opacity 180ms var(--ease),
+    transform 180ms var(--ease);
+}
+
+.vmenu.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+.vmenu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--text);
+  text-align: left;
+}
+
+.vmenu-row:hover:not(:disabled),
+.vmenu-row[aria-selected='true'] {
+  background: var(--bg-selected);
+}
+
+.vmenu-row:disabled {
+  opacity: 0.45;
+}
+
+.vmenu-id {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vmenu-id strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.vmenu-id .muted {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vmenu-apr {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Vault details, in order of importance: what it earns, how safe it is, then the rest. */
+.app .vdetail {
+  display: grid;
+  gap: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.vdetail-lead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+}
+
+.vdetail-lead > div {
+  display: grid;
+  gap: 2px;
+}
+
+.vdetail-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.vdetail-apr {
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.vdetail-when {
+  text-align: right;
+  justify-items: end;
+}
+
+.vdetail-when strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.vdetail-note {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.vdetail-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.vdetail-keys > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-control);
+}
+
+.vdetail-keys dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.vdetail-keys dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.vdetail-keys dd.muted {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.vdetail-keys .vdetail-coins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+
+.vdetail-more,
+.mini-fold-head {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.vdetail-more:hover,
+.mini-fold-head:hover {
+  color: var(--text);
+}
+
+.vdetail-more .glyph,
+.mini-fold-head .glyph {
+  transition: transform 200ms var(--ease);
+}
+
+.vdetail-more[aria-expanded='true'] .glyph,
+.mini-fold-head[aria-expanded='true'] .glyph {
+  transform: rotate(180deg);
+}
+
+.vdetail > .fold {
+  margin-top: -12px;
+}
+
+.vdetail-list {
+  display: grid;
+  margin: 0;
+  padding-top: 8px;
+}
+
+.vdetail-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.vdetail-list dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+}
+
+.vdetail-list dd {
+  margin: 0;
+  color: var(--text);
+  text-align: right;
+}
+
+/* The summary: input, the one figure, a few lines, the button. Always the same rows. */
+.sum-lead {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0 8px;
+}
+
+.sum-lead .summary-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.sum-big {
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.sum-sub {
+  min-height: 18px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.sum-problem {
+  min-height: 21px;
+  margin: 0;
+}
+
+.mini-fold {
+  display: grid;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.mini-fold-body {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+@media (max-width: 640px) {
+  .app .terms .term {
+    padding: 12px;
+  }
+
+  .app .term-rate {
+    font-size: 20px;
+  }
+
+  .term-when {
+    font-size: 12px;
+  }
+
+  .vdetail-apr {
+    font-size: 32px;
+  }
+
+  .vdetail-keys {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vdetail-keys > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .vdetail-keys dd.muted {
+    grid-column: 1 / -1;
+  }
+
+  .app .tiles-slim .tile {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+  }
+
+  .app .tiles-slim .tile .coin {
+    grid-row: auto;
+    margin-bottom: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-down,
+  .swap {
+    animation: none;
+  }
+}
+
+/* The kept scrollbar room shows the page colour, not a strip. */
+html {
+  background: var(--bg);
+}
+
+.vmenu-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.vmenu-row[aria-selected='true'] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.vdetail > .fold {
+  margin-top: -20px;
+}
+
+/* Borrow, collateral: the LTV leads, on a meter with its two limits. */
+.ltv-lead {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--bg-control);
+}
+
+.ltv-top {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ltv-cell {
+  display: grid;
+  gap: 2px;
+}
+
+.ltv-worth {
+  justify-items: end;
+  text-align: right;
+}
+
+.ltv-worth strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.ltv-big {
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.ltv-meter {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-selected);
+}
+
+.ltv-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--text-3);
+  transition:
+    width 360ms var(--ease),
+    background 200ms var(--ease);
+}
+
+.ltv-fill-pos {
+  background: var(--pos);
+}
+
+.ltv-fill-warn {
+  background: var(--warn);
+}
+
+.ltv-fill-neg {
+  background: var(--neg);
+}
+
+.ltv-mark {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--text);
+  transition: left 360ms var(--ease);
+}
+
+.ltv-mark-liq {
+  background: var(--neg);
+}
+
+.ltv-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.ltv-keys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ltv-dot {
+  width: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+}
+
+.ltv-dot-liq {
+  background: var(--neg);
+}
+
+.coll-how {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.coll-how .glyph {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Borrow, maturity dates: the APR leads, then the date, then the interest. */
+.app .dchip.dcard {
+  justify-items: start;
+  gap: 2px;
+  width: 136px;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.dcard .dchip-rate {
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.dchip-date {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.dcard .dchip-cost {
+  text-align: left;
+}
+
+.dcard .badge {
+  margin-top: 4px;
+}
+
+.sum-split {
+  display: grid;
+}
+
+.app .dchip.dcard {
+  width: 148px;
+}
+
+.dchip-date,
+.dcard .dchip-cost {
+  white-space: nowrap;
+}
+
+.term-when > span + span::before {
+  content: ' · ';
+}
+
+@media (max-width: 640px) {
+  .term-when {
+    display: grid;
+  }
+
+  .term-when > span + span::before {
+    content: none;
+  }
+
+  .term-left {
+    color: var(--text-3);
+  }
+
+  .app .tiles-slim .tile-hint {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
