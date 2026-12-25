@@ -19,8 +19,8 @@ const ROLES: Role[] = [
   {
     id: 'vaults',
     name: 'Lend in a pool',
-    line: 'Where every rate comes from.',
-    what: 'A Vault holds lenders’ capital in one asset for one term. New quotes rise with utilization. Once accepted, a loan’s rate is fixed for its current term.',
+    line: 'Where the rates come from.',
+    what: 'A Vault holds lenders’ capital in one asset for one term. Its quoted rate rises as more of it is lent. Once you borrow, your rate is fixed for that term.',
     facts: [
       ['Quoted rate', 'Reference rate + pricing spread'],
       ['Every loan matures', 'At the term’s end'],
@@ -31,7 +31,7 @@ const ROLES: Role[] = [
   {
     id: 'private',
     name: 'Manage private capital',
-    line: 'Lend your own capital, with rules you set.',
+    line: 'Lend only your own capital, on rules you set.',
     what: 'Create a Vault that only you supply. Pick the asset, the term, your pricing spread and the collateral borrowers can use.',
     facts: [
       ['Who lends', 'Only you'],
@@ -43,8 +43,8 @@ const ROLES: Role[] = [
   {
     id: 'curator',
     name: 'Curate a Vault',
-    line: 'Run a Vault for other lenders and earn a fee.',
-    what: 'Open your Vault to anyone. Lenders bring the money, you set the rules, and a share of the interest comes back to you.',
+    line: 'Run a Vault for other lenders and take a fee.',
+    what: 'Open your Vault to others. They supply the capital, you set the rules, and you keep a share of the interest.',
     facts: [
       ['Your fee', 'Up to 20%, set once'],
       ['Rule changes', 'Changes take effect from a new term with 72 hours’ notice'],

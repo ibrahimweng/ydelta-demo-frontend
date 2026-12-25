@@ -25,27 +25,27 @@ export default function Landing() {
           <a href="#protocols">For protocols</a>
         </nav>
         <Link href="/app" className="btn btn-primary btn-sm l-cta">
-          Explore the demo
+          Try the demo
         </Link>
       </header>
 
       <section className="hero">
         <div className="hero-words">
           <h1>
-            <span className="hero-line">Borrow at a fixed rate.</span> <span className="hero-line">Lend on your own terms.</span>
+            <span className="hero-line">Fixed-rate lending</span> <span className="hero-line">on Solana.</span>
           </h1>
           <p className="hero-sub">
-            Borrow against supported assets at a rate fixed for the loan term, or choose a lending Vault that fits your strategy. Unused capital can keep earning between loans.
+            Borrow against SOL, BTC and other assets at a rate that stays the same until the loan ends. Or lend to a Vault and earn interest from those loans.
           </p>
           <div className="hero-actions">
             <Link href="/app" className="btn btn-primary btn-lg">
-              Explore the demo
+              Try the demo
             </Link>
             <a href="#how" className="btn btn-ghost btn-lg">
               How it works
             </a>
           </div>
-          <p className="hero-note">Sample balances and rates · No real funds.</p>
+          <p className="hero-note">The demo uses sample balances. No real money.</p>
         </div>
         <HeroScene />
       </section>
@@ -56,7 +56,7 @@ export default function Landing() {
           <h2 id="how-title" className="section-title">
             How it works
           </h2>
-          <p className="muted section-sub">Choose how to use your capital.</p>
+          <p className="muted section-sub">Two ways to use yDelta.</p>
         </div>
         <div className="howcs">
           <HowCard
@@ -64,11 +64,11 @@ export default function Landing() {
             title="Lend"
             label="How lending works"
             steps={[
-              'Choose an asset and a Vault. Review its maturity date and remaining days.',
-              'Review the estimated return, then lend.',
-              'Request a withdrawal at any time. Requests queue until funds are available.',
+              'Choose an asset and a Vault. Each Vault shows its maturity date.',
+              'Check the Estimated lending APR, then lend.',
+              'Request a withdrawal when you want out. It is paid as capital becomes free.',
             ]}
-            note="Returns vary. Deposits stay invested across terms until you exit."
+            note="The return is an estimate and can change. Your deposit carries into the next term until you leave."
             href="/app?tab=lend"
             cta="Try lending"
           />
@@ -77,7 +77,7 @@ export default function Landing() {
             pic="/landing/paint-borrow.jpg"
             title="Borrow"
             label="How borrowing works"
-            steps={['Use an asset you own as collateral, like SOL or BTC.', 'Pick how much, and the date you’ll repay.', 'Repay early for a fee, or on time, and get your collateral back.']}
+            steps={['Put up an asset you hold, like SOL or BTC, as collateral.', 'Choose an amount and a maturity date. Your Fixed APR is set now.', 'Repay by maturity to get your collateral back. Repaying early has a fee.']}
             href="/app?tab=borrow"
             cta="Try borrowing"
           />
@@ -87,8 +87,8 @@ export default function Landing() {
       <section className="why" id="why" aria-labelledby="why-title">
         <Tag>Why yDelta</Tag>
         <h2 id="why-title" className="section-title">
-          Clear loan terms.
-          <span className="muted"> More ways to put capital to work.</span>
+          A rate you can plan around.
+          <span className="muted"> Unused capital still earns.</span>
         </h2>
         <WhyDemo />
       </section>
@@ -97,9 +97,9 @@ export default function Landing() {
         <Tag>Lending Vaults</Tag>
         <div className="section-head">
           <h2 id="pro-title" className="section-title">
-            Pick a lending strategy. Or manage your own.
+            Lending Vaults.
           </h2>
-          <p className="muted section-sub">Switch to Pro in the app to create Vaults, lend to others, and keep things running.</p>
+          <p className="muted section-sub">Lend into a shared Vault, or run your own in Pro.</p>
         </div>
         <ProExplorer />
       </section>
@@ -108,9 +108,9 @@ export default function Landing() {
         <Tag>The rules</Tag>
         <div className="section-head">
           <h2 id="know-title" className="section-title">
-            Before you lend or borrow.
+            Before you start.
           </h2>
-          <p className="muted section-sub">The fees and risks that come with each.</p>
+          <p className="muted section-sub">What each side pays and risks.</p>
         </div>
         <KnowCards />
       </section>
@@ -119,9 +119,9 @@ export default function Landing() {
         <Tag>For protocols</Tag>
         <div className="section-head">
           <h2 id="protocols-title" className="section-title">
-            Add fixed rates to your lending market.
+            For lending markets.
           </h2>
-          <p className="muted section-sub">Project 0 is the current integration. Here&apos;s what&apos;s live today.</p>
+          <p className="muted section-sub">yDelta adds fixed-rate loans on top of an existing market. Project 0 is the first.</p>
         </div>
         <div className="ppoints">
           {POINTS.map((pt) => (
@@ -151,10 +151,10 @@ export default function Landing() {
 
       <section className="cta">
         <SpaceBg anchor=".cta-art" />
-        <h2>Explore a loan from deposit to repayment.</h2>
-        <p className="muted">A sample wallet holds $10,000 and some SOL, BTC and JitoSOL. Lend, borrow, then move the demo clock to maturity.</p>
+        <h2>See it work, start to finish.</h2>
+        <p className="muted">The demo gives you a sample wallet with $10,000 and some SOL, BTC and JitoSOL. Lend, borrow, then move the clock to maturity to see how a loan ends.</p>
         <Link href="/app" className="btn btn-primary btn-lg">
-          Explore the demo
+          Try the demo
         </Link>
         <CtaArt />
       </section>
@@ -164,7 +164,7 @@ export default function Landing() {
           <div className="foot-brand">
             <Brand />
             <p className="muted">
-              Fixed-rate credit on Solana.
+              Fixed-rate lending on Solana.
               <br />
               Built on Project 0.
             </p>
@@ -216,23 +216,23 @@ export default function Landing() {
 const POINTS: { icon: GlyphName; title: string; text: string }[] = [
   {
     icon: 'percent',
-    title: 'Your rate becomes the base',
-    text: 'New quotes follow your rate as the reference rate. Rates on existing loans stay fixed.',
+    title: 'Your rate is the base',
+    text: 'Quotes start from your market’s rate. Loans already taken keep their rate.',
   },
   {
     icon: 'landmark',
-    title: 'Liquidity stays in your pools',
-    text: 'Deposits sit in your market and can earn until they’re lent.',
+    title: 'Deposits stay with you',
+    text: 'Capital waiting to be lent sits in your market and earns there.',
   },
   {
     icon: 'lock',
-    title: 'Keep your borrowers',
-    text: 'Borrowers can fix a variable-rate loan and stay with you.',
+    title: 'Borrowers stay with you',
+    text: 'A borrower who wants a Fixed APR can move to one without leaving your market.',
   },
   {
     icon: 'users',
-    title: 'Curators bring new lenders',
-    text: 'Anyone can start a Vault and bring their own lenders.',
+    title: 'Curators can bring lenders',
+    text: 'Anyone can start a Vault and invite lenders to it.',
   },
 ];
 
