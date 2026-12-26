@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Glyph } from './glyph';
 
 const STEPS = [
-  { title: 'Ready quotes', text: 'Vaults quote rates up front. Accept any available quote within your limits. No offers to post, no waiting for a match.' },
-  { title: 'Earn between loans', text: 'Capital not lent yet, and borrowers’ collateral, keep earning while deployed in the underlying lending market.' },
-  { title: 'Switch to fixed in one step', text: 'Convert eligible variable-rate Project 0 debt into fixed-rate loans in one transaction.' },
+  { title: 'Quotes up front', text: 'Each Vault shows its quoted rate before you borrow. You take it or leave it. There is nothing to post and no one to wait for.' },
+  { title: 'Unused capital earns', text: 'Capital not yet lent, and borrowers’ collateral, sit in a lending market and earn interest there.' },
+  { title: 'Fix a variable loan', text: 'Move an eligible variable-rate loan on Project 0 to a Fixed APR in one transaction.' },
 ];
 
 /**

@@ -10221,3 +10221,16 @@ html {
     white-space: nowrap;
   }
 }
+
+/* Landing polish: balanced headings, hero line in two or three even lines. */
+.landing .cta h2 {
+  max-width: 15ch;
+  text-wrap: balance;
+}
+.landing .hero-sub {
+  max-width: 34em;
+  text-wrap: pretty;
+}
+.landing .cta p {
+  text-wrap: pretty;
+}

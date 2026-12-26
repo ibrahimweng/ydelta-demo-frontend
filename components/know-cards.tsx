@@ -4,7 +4,7 @@ const CARDS = [
   {
     kind: 'borrow' as const,
     title: 'If you borrow',
-    text: 'Repay by maturity. Past the grace deadline or the Liquidation LTV, enough collateral is sold to repay the loan. Repaying early has a fee. Renewals are repriced and can add fees.',
+    text: 'Repay by maturity. If you miss the grace deadline, or your loan passes its Liquidation LTV, enough collateral is sold to repay it. Repaying early has a fee. A renewed loan gets a new rate and can add fees.',
   },
   {
     kind: 'lend' as const,

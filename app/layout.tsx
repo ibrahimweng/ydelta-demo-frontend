@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import '@fontsource-variable/inter';
 import './globals.css';
 
-const TITLE = 'yDelta Demo | Fixed-rate credit on Solana';
+const TITLE = 'yDelta Demo | Fixed-rate lending on Solana';
 const DESCRIPTION =
-  'Borrow against supported assets at a rate fixed for the loan term, or choose a lending Vault that fits your strategy. Unused capital can keep earning between loans.';
+  'Borrow against SOL, BTC and other assets at a rate that stays the same until the loan ends. Or lend to a Vault and earn interest from those loans.';
 
 export const metadata: Metadata = {
   title: TITLE,
