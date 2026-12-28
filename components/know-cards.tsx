@@ -4,12 +4,12 @@ const CARDS = [
   {
     kind: 'borrow' as const,
     title: 'If you borrow',
-    text: 'Repay by maturity. Past the grace deadline or the Liquidation LTV, enough collateral is sold to repay the loan. Repaying early has a fee. Renewals are repriced and can add fees.',
+    text: 'Every loan is backed by collateral. Repay by maturity. If you miss the grace deadline, or your loan passes its Liquidation LTV, enough collateral is sold to repay it. Repaying early has a fee. A renewed loan gets a new rate and can add fees.',
   },
   {
     kind: 'lend' as const,
     title: 'If you lend',
-    text: 'The return is an estimate. Withdrawals may queue, and you get your share’s realized value at exit. Uncollected interest stays with the remaining lenders. You can lose principal.',
+    text: 'The return is an estimate. A withdrawal can wait until capital is free, and you receive your share’s realized value when you leave. Uncollected interest stays with the remaining lenders. You can lose principal.',
   },
 ];
 
