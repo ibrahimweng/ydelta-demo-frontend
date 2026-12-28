@@ -10222,7 +10222,7 @@ html {
   }
 }
 
-/* Landing polish: balanced headings, hero line in two or three even lines. */
+/* Landing polish: balanced headings, a wider hero line. */
 .landing .cta h2 {
   max-width: 15ch;
   text-wrap: balance;

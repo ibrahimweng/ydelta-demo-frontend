@@ -43,7 +43,7 @@ const ROLES: Role[] = [
   {
     id: 'curator',
     name: 'Curate a Vault',
-    line: 'Run a Vault for other lenders and take a fee.',
+    line: 'Run a Vault for other lenders and earn a fee.',
     what: 'Open your Vault to others. They supply the capital, you set the rules, and you keep a share of the interest.',
     facts: [
       ['Your fee', 'Up to 20%, set once'],

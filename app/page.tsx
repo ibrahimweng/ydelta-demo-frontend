@@ -32,10 +32,10 @@ export default function Landing() {
       <section className="hero">
         <div className="hero-words">
           <h1>
-            <span className="hero-line">Fixed-rate lending</span> <span className="hero-line">on Solana.</span>
+            <span className="hero-line">Fixed credit</span> <span className="hero-line">on Solana.</span>
           </h1>
           <p className="hero-sub">
-            Borrow against SOL, BTC and other assets at a rate that stays the same until the loan ends. Or lend to a Vault and earn interest from those loans.
+            Borrowers get a rate that stays the same until the loan ends. Lenders earn the interest. Lending markets can offer both to the people they already serve.
           </p>
           <div className="hero-actions">
             <Link href="/app" className="btn btn-primary btn-lg">
@@ -77,7 +77,11 @@ export default function Landing() {
             pic="/landing/paint-borrow.jpg"
             title="Borrow"
             label="How borrowing works"
-            steps={['Put up an asset you hold, like SOL or BTC, as collateral.', 'Choose an amount and a maturity date. Your Fixed APR is set now.', 'Repay by maturity to get your collateral back. Repaying early has a fee.']}
+            steps={[
+              'Put up an asset you hold, like SOL or BTC, as collateral. Every loan is backed this way.',
+              'Choose an amount and a maturity date. Your Fixed APR is set now.',
+              'Repay by maturity to get your collateral back. Repaying early has a fee.',
+            ]}
             href="/app?tab=borrow"
             cta="Try borrowing"
           />
@@ -88,7 +92,7 @@ export default function Landing() {
         <Tag>Why yDelta</Tag>
         <h2 id="why-title" className="section-title">
           A rate you can plan around.
-          <span className="muted"> Unused capital still earns.</span>
+          <span className="muted"> And capital that keeps earning.</span>
         </h2>
         <WhyDemo />
       </section>
@@ -99,7 +103,7 @@ export default function Landing() {
           <h2 id="pro-title" className="section-title">
             Lending Vaults.
           </h2>
-          <p className="muted section-sub">Lend into a shared Vault, or run your own in Pro.</p>
+          <p className="muted section-sub">Lend into a shared Vault, run your own, or run one for others and keep a share of the interest.</p>
         </div>
         <ProExplorer />
       </section>
@@ -110,7 +114,7 @@ export default function Landing() {
           <h2 id="know-title" className="section-title">
             Before you start.
           </h2>
-          <p className="muted section-sub">What each side pays and risks.</p>
+          <p className="muted section-sub">Every rule is shown before you sign. Here is what each side pays and risks.</p>
         </div>
         <KnowCards />
       </section>
@@ -121,7 +125,7 @@ export default function Landing() {
           <h2 id="protocols-title" className="section-title">
             For lending markets.
           </h2>
-          <p className="muted section-sub">yDelta adds fixed-rate loans on top of an existing market. Project 0 is the first.</p>
+          <p className="muted section-sub">yDelta adds fixed-rate loans to a market that already exists. Project 0 is the first. Each market that adds it gives every borrower and lender more choice.</p>
         </div>
         <div className="ppoints">
           {POINTS.map((pt) => (
@@ -164,7 +168,7 @@ export default function Landing() {
           <div className="foot-brand">
             <Brand />
             <p className="muted">
-              Fixed-rate lending on Solana.
+              Fixed credit on Solana.
               <br />
               Built on Project 0.
             </p>
@@ -231,8 +235,8 @@ const POINTS: { icon: GlyphName; title: string; text: string }[] = [
   },
   {
     icon: 'users',
-    title: 'Curators can bring lenders',
-    text: 'Anyone can start a Vault and invite lenders to it.',
+    title: 'Curators bring new lenders',
+    text: 'Anyone can start a Vault and invite lenders to it. That is new capital for your market.',
   },
 ];
 

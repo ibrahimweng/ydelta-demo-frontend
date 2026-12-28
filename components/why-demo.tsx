@@ -5,7 +5,7 @@ import { Glyph } from './glyph';
 
 const STEPS = [
   { title: 'Quotes up front', text: 'Each Vault shows its quoted rate before you borrow. You take it or leave it. There is nothing to post and no one to wait for.' },
-  { title: 'Unused capital earns', text: 'Capital not yet lent, and borrowers’ collateral, sit in a lending market and earn interest there.' },
+  { title: 'Nothing sits idle', text: 'Capital not yet lent, and borrowers’ collateral, sit in a lending market and earn interest there. Lenders earn even between loans.' },
   { title: 'Fix a variable loan', text: 'Move an eligible variable-rate loan on Project 0 to a Fixed APR in one transaction.' },
 ];
 
